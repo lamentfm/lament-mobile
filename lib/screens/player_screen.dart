@@ -25,7 +25,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _fetchArtistImage() async {
     if (widget.track.artists.isNotEmpty) {
-      final url = await ApiService().getArtistImageUrl(widget.track.artists.first.name);
+      final url = await ApiService().getArtistImageUrl(widget.track.artists.first.id);
       if (mounted && url != null) {
         setState(() {
           _artistImageUrl = url;
