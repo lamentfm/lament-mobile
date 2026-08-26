@@ -58,6 +58,7 @@ class _ExploreTabState extends State<ExploreTab> {
       width: radius * 2,
       height: radius * 2,
       decoration: BoxDecoration(
+        color: Colors.grey.shade300,
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
@@ -71,7 +72,7 @@ class _ExploreTabState extends State<ExploreTab> {
             offset: const Offset(-2, -2),
           ),
         ],
-        image: DecorationImage(
+        image: url.isEmpty ? null : DecorationImage(
           image: NetworkImage(url),
           fit: BoxFit.cover,
         ),
@@ -236,7 +237,7 @@ class _ExploreTabState extends State<ExploreTab> {
                                   // Overlapping Vinyl
                                   Hero(
                                     tag: 'cover_${track.id}_explore',
-                                    child: _buildVinylCover(track.coverUrl, 42), // Radius 42 -> Diameter 84. Sticks out 8px top/bottom from the 68px tall card!
+                                    child: _buildVinylCover(track.smallImage, 42), // Radius 42 -> Diameter 84. Sticks out 8px top/bottom from the 68px tall card!
                                   ),
                                 ],
                               );
@@ -245,7 +246,7 @@ class _ExploreTabState extends State<ExploreTab> {
                                 children: [
                                   Hero(
                                     tag: 'cover_${track.id}_explore',
-                                    child: _buildVinylCover(track.coverUrl, 38),
+                                    child: _buildVinylCover(track.smallImage, 38),
                                   ),
                                   const SizedBox(width: 16),
                                   Expanded(
