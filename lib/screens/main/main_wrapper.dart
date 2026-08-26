@@ -37,12 +37,12 @@ class _MainWrapperState extends State<MainWrapper> {
       // Pre-fetch first few artist images for the highlight carousel
       for (var i = 0; i < (tracks.length > 6 ? 6 : tracks.length); i++) {
         if (tracks[i].artists.isNotEmpty) {
-          final artistName = tracks[i].artists.first.name;
-          if (!_artistImages.containsKey(artistName)) {
-            ApiService().getArtistImageUrl(artistName).then((url) {
+          final artistId = tracks[i].artists.first.id;
+          if (!_artistImages.containsKey(artistId)) {
+            ApiService().getArtistImageUrl(artistId).then((url) {
               if (mounted && url != null) {
                 setState(() {
-                  _artistImages[artistName] = url;
+                  _artistImages[artistId] = url;
                 });
               }
             });
