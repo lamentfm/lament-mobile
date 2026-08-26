@@ -11,23 +11,27 @@ class ApiService {
   ApiService._internal();
 
   String get _baseUrl {
-    String url = dotenv.env['LAMENT_API_URL'] ?? 'http://10.0.2.2:3000';
+    String url = dotenv.env['LAMENT_API_URL'] ?? '';
     if (url.endsWith('/')) {
       url = url.substring(0, url.length - 1); // Remove trailing slash
     }
-    // Android emulator cannot access localhost directly
-    if (Platform.isAndroid && url.contains('localhost')) {
-      url = url.replaceAll('localhost', '10.0.2.2');
+    return url;
+  }
+
+  String get _cdnUrl {
+    String url = dotenv.env['LAMENT_CDN_URL'] ?? 'https://cdn.lament.rynds.my.id';
+    if (url.endsWith('/')) {
+      url = url.substring(0, url.length - 1);
     }
     return url;
   }
 
   Map<String, String> get _headers {
-    final apiKey = dotenv.env['LAMENT_API_KEY'] ?? dotenv.env['PUBLIC_API_KEY'] ?? '';
+    final apiKey = dotenv.env['LAMENT_API_KEY'] ?? '';
     return {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $apiKey',
-      'x-api-key': apiKey, // Sending both just in case
+      'x-api-key': apiKey,
     };
   }
 
@@ -50,40 +54,35 @@ class ApiService {
         print('Error decoding image url: $e');
       }
     }
-    if (Platform.isAndroid && url.contains('localhost')) {
-      return url.replaceAll('localhost', '10.0.2.2');
-    }
     return url;
   }
 
   Future<List<Track>> getTracks() async {
-    final candidateHosts = [
-      '192.168.110.53',
-      '192.168.56.1',
-      '10.0.2.2',
-      '10.0.3.2',
-      'localhost',
-    ];
+    try {
+      final url = '$_baseUrl/tracks?limit=20';
+      final response = await http
+          .get(Uri.parse(url), headers: _headers)
+          .timeout(const Duration(seconds: 15));
 
-    for (final host in candidateHosts) {
-      try {
-        final url = 'http://$host:3000/tracks?limit=20';
-        final response = await http
-            .get(Uri.parse(url), headers: _headers)
-            .timeout(const Duration(milliseconds: 1200));
-
-        if (response.statusCode == 200) {
-          List jsonResponse = json.decode(response.body);
-          return jsonResponse.map((data) {
-            Map<String, dynamic> trackData = Map<String, dynamic>.from(data);
-            trackData['cover_url'] = _extractRealUrl(trackData['cover_url']?.toString());
-            trackData['cover_thumb'] = _extractRealUrl(trackData['cover_thumb']?.toString());
-            return Track.fromJson(trackData);
-          }).toList();
-        }
-      } catch (e) {
-        // Try next candidate host
+      if (response.statusCode == 200) {
+        List jsonResponse = json.decode(response.body);
+        return jsonResponse.map((data) {
+          Map<String, dynamic> trackData = Map<String, dynamic>.from(data);
+          trackData['cover_url'] = _extractRealUrl(trackData['cover_url']?.toString());
+          trackData['cover_thumb'] = _extractRealUrl(trackData['cover_thumb']?.toString());
+          
+          if (trackData['images'] != null) {
+            List<dynamic> images = trackData['images'];
+            for (var i = 0; i < images.length; i++) {
+              images[i]['url'] = _extractRealUrl(images[i]['url']?.toString());
+            }
+          }
+          
+          return Track.fromJson(trackData);
+        }).toList();
       }
+    } catch (e) {
+      print('Error fetching tracks: $e');
     }
 
     // Fallback mock data if API is offline
@@ -124,51 +123,33 @@ class ApiService {
     ];
   }
 
-  Future<String?> getArtistImageUrl(String name) async {
-    final candidateHosts = [
-      '192.168.110.53',
-      '192.168.56.1',
-      '10.0.2.2',
-      '10.0.3.2',
-      'localhost',
+  Future<List<String>> getWelcomeImages() async {
+    final ids = [
+      '81db5662', // Adele
+      '20b6fae8', // Taylor Swift
     ];
+    
+    return ids.map((shortId) => '$_cdnUrl/images/artist/artist_${shortId}_large.webp').toList();
+  }
+  
+  Future<String?> getArtistImageUrl(String id) async {
+    try {
+      final url = '$_baseUrl/artists/${Uri.encodeComponent(id)}';
+      final response = await http
+          .get(Uri.parse(url), headers: _headers)
+          .timeout(const Duration(seconds: 15));
 
-    for (final host in candidateHosts) {
-      try {
-        final url = 'http://$host:3000/search?q=${Uri.encodeComponent(name)}';
-        final response = await http
-            .get(Uri.parse(url), headers: _headers)
-            .timeout(const Duration(milliseconds: 1500));
-
-        if (response.statusCode == 200) {
-          final jsonResponse = json.decode(response.body);
-          if (jsonResponse['artists'] != null && jsonResponse['artists'].isNotEmpty) {
-            String imageUrl = jsonResponse['artists'][0]['image_url']?.toString() ?? '';
-            return _extractRealUrl(imageUrl);
-          }
-          if (jsonResponse['tracks'] != null && jsonResponse['tracks'].isNotEmpty) {
-            String coverUrl = jsonResponse['tracks'][0]['cover_url']?.toString() ?? '';
-            return _extractRealUrl(coverUrl);
-          }
-          return null; // found endpoint but no image
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> artist = json.decode(response.body);
+        if (artist['images'] != null && artist['images'].isNotEmpty) {
+          String imageUrl = artist['images'][0]['url']?.toString() ?? '';
+          return _extractRealUrl(imageUrl);
         }
-      } catch (e) {
-        // Try next candidate host
+        return null;
       }
+    } catch (e) {
+      print('Error fetching artist image: $e');
     }
     return null;
-  }
-
-  Future<List<String>> getWelcomeImages() async {
-    // final artists = ['taylor swift', 'ariana grande', 'adele'];
-    final artists = ['niki', 'taylor swift', 'ariana grande'];
-    List<String> urls = [];
-    for (String artist in artists) {
-      String? url = await getArtistImageUrl(artist);
-      if (url != null && url.isNotEmpty) {
-        urls.add(url);
-      }
-    }
-    return urls;
   }
 }
