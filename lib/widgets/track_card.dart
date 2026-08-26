@@ -139,7 +139,7 @@ class TrackCard extends StatelessWidget {
           left: 0,
           child: GestureDetector(
             onTap: onPlayTap,
-            child: _CircularArt(url: track.coverUrl, size: artSize),
+            child: _CircularArt(url: track.smallImage, size: artSize),
           ),
         ),
       ],
@@ -151,7 +151,7 @@ class TrackCard extends StatelessWidget {
 
     return Row(
       children: [
-        _CircularArt(url: track.coverUrl, size: artSize),
+        _CircularArt(url: track.smallImage, size: artSize),
         const SizedBox(width: 16),
         Expanded(
           child: Column(
@@ -239,20 +239,26 @@ class _CircularArt extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: Image.network(
-          url,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              color: Colors.grey.shade300,
-            ),
-          ),
-        ),
+        child: url.isEmpty
+            ? Container(
+                width: size,
+                height: size,
+                color: Colors.grey.shade300,
+              )
+            : Image.network(
+                url,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.grey.shade300,
+                  ),
+                ),
+              ),
       ),
     );
   }
