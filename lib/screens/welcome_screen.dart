@@ -161,23 +161,17 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             : Stack(
                                 clipBehavior: Clip.none,
                                 children: [
-                                  if (_welcomeImages.length > 2)
-                                    Positioned(
-                                      top: 0,
-                                      left: size.width * -0.10 , // Shifted right
-                                      child: _buildWelcomeVinyl(_welcomeImages[2], size.width * 0.28), // Larger
-                                    ),
                                   if (_welcomeImages.length > 1)
                                     Positioned(
-                                      top: size.width * 0.15,
-                                      left: size.width * 0.15, // Shifted right
-                                      child: _buildWelcomeVinyl(_welcomeImages[1], size.width * 0.30), // Larger
+                                      top: size.width * 0.05,
+                                      left: size.width * 0,
+                                      child: _buildWelcomeVinyl(_welcomeImages[1], size.width * 0.30), // Adele (Belakang, kiri, gede)
                                     ),
                                   if (_welcomeImages.isNotEmpty)
                                     Positioned(
-                                      top: size.width * 0.30,
-                                      left: size.width * 0.40, // Shifted right
-                                      child: _buildWelcomeVinyl(_welcomeImages[0], size.width * 0.34), // Largest
+                                      top: size.width * 0.25,
+                                      left: size.width * 0.30,
+                                      child: _buildWelcomeVinyl(_welcomeImages[0], size.width * 0.34), // Taylor Swift (Depan, kanan, paling gede)
                                     ),
                                 ],
                               ),
