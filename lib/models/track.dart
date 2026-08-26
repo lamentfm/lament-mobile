@@ -19,6 +19,21 @@ class Track {
     required this.artists,
   });
 
+  String _getVariant(String url, String variant) {
+    if (url.isEmpty || !url.contains('cdn.lament.rynds.my.id')) return url;
+    
+    // Check if it already has a variant to avoid double appending
+    if (url.endsWith('_large.webp') || url.endsWith('_medium.webp') || url.endsWith('_small.webp')) {
+      return url.replaceAll(RegExp(r'_(large|medium|small)\.webp$'), '_$variant.webp');
+    }
+    
+    return url.replaceAll(RegExp(r'\.(jpg|jpeg|png|webp|gif)$', caseSensitive: false), '_$variant.webp');
+  }
+
+  String get smallImage => _getVariant(coverUrl, 'small');
+  String get mediumImage => _getVariant(coverUrl, 'medium');
+  String get largeImage => _getVariant(coverUrl, 'large');
+
   factory Track.fromJson(Map<String, dynamic> json) {
     var artistList = json['artists'] as List? ?? [];
     List<Artist> artists = artistList.map((i) => Artist.fromJson(i)).toList();
