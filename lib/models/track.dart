@@ -1,0 +1,51 @@
+class Track {
+  final String id;
+  final String title;
+  final String audioUrl;
+  final String coverUrl;
+  final String? coverThumb;
+  final int duration;
+  final String? albumTitle;
+  final List<Artist> artists;
+
+  Track({
+    required this.id,
+    required this.title,
+    required this.audioUrl,
+    required this.coverUrl,
+    this.coverThumb,
+    required this.duration,
+    this.albumTitle,
+    required this.artists,
+  });
+
+  factory Track.fromJson(Map<String, dynamic> json) {
+    var artistList = json['artists'] as List? ?? [];
+    List<Artist> artists = artistList.map((i) => Artist.fromJson(i)).toList();
+
+    return Track(
+      id: json['id'] ?? '',
+      title: json['title'] ?? 'Unknown Title',
+      audioUrl: json['audio_url'] ?? '',
+      coverUrl: json['cover_url'] ?? '',
+      coverThumb: json['cover_thumb'],
+      duration: json['duration'] ?? 0,
+      albumTitle: json['album'] != null ? json['album']['title'] : null,
+      artists: artists,
+    );
+  }
+}
+
+class Artist {
+  final String id;
+  final String name;
+
+  Artist({required this.id, required this.name});
+
+  factory Artist.fromJson(Map<String, dynamic> json) {
+    return Artist(
+      id: json['id'] ?? '',
+      name: json['name'] ?? 'Unknown Artist',
+    );
+  }
+}
