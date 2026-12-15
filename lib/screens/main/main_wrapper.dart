@@ -1,170 +1,216 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/api_service.dart';
-import '../../models/track.dart';
-import '../home/home_tab.dart';
-import '../explore/explore_tab.dart';
 
+import '../../core/api_service.dart';
+import '../../core/now_playing.dart';
+import '../../core/panel.dart';
+import '../../core/theme.dart';
+import '../../widgets/cover.dart';
+import '../../models/track.dart';
+import '../../widgets/mini_player.dart';
+import '../../widgets/ui.dart';
+import '../cari_tab.dart';
+import '../home/home_tab.dart';
+import '../library_tab.dart';
+import '../player_screen.dart';
+
+/// Kerangka: isi tab (+ halaman album/artis di navigator dalam), mini player menempel (player.html),
+/// navbar pil B (home.html .pillnav), dan Now Playing sebagai kartu yang ditarik dari mini player.
 class MainWrapper extends StatefulWidget {
-  const MainWrapper({Key? key}) : super(key: key);
+  const MainWrapper({super.key});
 
   @override
   State<MainWrapper> createState() => _MainWrapperState();
 }
 
-class _MainWrapperState extends State<MainWrapper> {
-  int _currentIndex = 0; // Default to Home
+class _MainWrapperState extends State<MainWrapper> with SingleTickerProviderStateMixin {
+  static const _tabs = [(LucideIcons.house, 'Home'), (LucideIcons.compass, 'Browse'), (LucideIcons.library, 'Library')];
+
+  late final AnimationController _ctrl;
+  int _current = 0;
+  bool _loading = true;
   List<Track> _tracks = [];
-  bool _isLoading = true;
-  Map<String, String> _artistImages = {}; // Cache for artist images
 
   @override
   void initState() {
     super.initState();
+    panel.c = _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
     _fetchTracks();
   }
 
-  Future<void> _fetchTracks() async {
-    try {
-      final tracks = await ApiService().getTracks();
-      if (!mounted) return;
-      
-      setState(() {
-        _tracks = tracks;
-        _isLoading = false;
-      });
-
-      // Pre-fetch first few artist images for the highlight carousel
-      for (var i = 0; i < (tracks.length > 6 ? 6 : tracks.length); i++) {
-        if (tracks[i].artists.isNotEmpty) {
-          final artistId = tracks[i].artists.first.id;
-          if (!_artistImages.containsKey(artistId)) {
-            ApiService().getArtistImageUrl(artistId).then((url) {
-              if (mounted && url != null) {
-                setState(() {
-                  _artistImages[artistId] = url;
-                });
-              }
-            });
-          }
-        }
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isLoading = false);
-    }
+  @override
+  void dispose() {
+    // Splash bisa membuat MainWrapper baru sebelum yang lama dibuang: jangan hapus milik yang baru.
+    if (panel.c == _ctrl) panel.c = null;
+    _ctrl.dispose();
+    super.dispose();
   }
 
-  Widget _buildNavItem(IconData icon, int index) {
-    final isActive = _currentIndex == index;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    
-    return IconButton(
-      padding: EdgeInsets.zero,
-      icon: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(10),
-        child: Icon(
-          icon,
-          color: isActive
-              ? (isDark ? Colors.white : Colors.black)
-              : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
-          size: 24,
-        ),
-      ),
-      onPressed: () => setState(() => _currentIndex = index),
-    );
+  /// Back: tutup Now Playing, lalu halaman album/artis, lalu kembali ke Home, baru keluar app.
+  void _back() {
+    if (panel.isOpen) return panel.close();
+    if (innerNav.currentState?.canPop() ?? false) return innerNav.currentState!.pop();
+    if (_current != 0) return setState(() => _current = 0);
+    SystemNavigator.pop();
+  }
+
+  Future<void> _fetchTracks({bool force = false}) async {
+    // Tampilkan daftar tersimpan dulu, lalu ganti dengan yang baru dari backend.
+    final saved = _loading ? await ApiService().cachedTracks() : null;
+    if (saved != null && saved.isNotEmpty && mounted && _loading) {
+      nowPlaying.seed(saved);
+      setState(() {
+        _tracks = saved;
+        _loading = false;
+      });
+    }
+    final tracks = await ApiService().getTracks(force: force); // gagal -> daftar tersimpan -> data contoh mockup
+    if (!mounted) return;
+    nowPlaying.seed(tracks);
+    setState(() {
+      _tracks = tracks;
+      _loading = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final primary = Theme.of(context).primaryColor;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Scaffold(
-      extendBody: true, // Allow content to scroll under the floating navbar
-      body: Stack(
-        children: [
-          // Background Mesh/Glow blobs matching welcome_screen
-          Positioned(
-            top: -size.width * 0.5,
-            right: -size.width * 0.5,
-            child: Container(
-              width: size.width * 1.5,
-              height: size.width * 1.5,
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  colors: [
-                    primary.withValues(alpha: isDark ? 0.2 : 0.15),
-                    Colors.transparent,
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent),
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back();
+        },
+        child: Scaffold(
+          body: Stack(children: [
+            Column(children: [
+              Expanded(
+                child: Navigator(
+                  key: innerNav,
+                  pages: [
+                    MaterialPage(
+                      key: const ValueKey('tabs'),
+                      child: IndexedStack(index: _current, children: [
+                        _loading
+                            ? const HomeSkeleton()
+                            : HomeTab(tracks: _tracks, onRefresh: () => _fetchTracks(force: true), onSeeAll: () => _go(2)),
+                        CariTab(tracks: _tracks),
+                        LibraryTab(tracks: _tracks, onSearch: () => _go(1)),
+                      ]),
+                    ),
                   ],
+                  onDidRemovePage: (_) {},
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            bottom: -size.height * 0.2,
-            left: -size.width * 0.5,
-            right: -size.width * 0.5,
-            child: Container(
-              height: size.height * 0.8,
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  colors: [
-                    primary.withValues(alpha: isDark ? 0.3 : 0.25),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Main Content Layer
-          IndexedStack(
-            index: _currentIndex,
-            children: [
-              HomeTab(
-                tracks: _tracks,
-                artistImages: _artistImages,
-                onRefresh: _fetchTracks,
-              ),
-              ExploreTab(
-                tracks: _tracks,
-                isLoading: _isLoading,
-              ),
-              const Center(child: Text('Search coming soon')),
-              const Center(child: Text('Albums coming soon')),
-              const Center(child: Text('Artists coming soon')),
-            ],
-          ),
-        ],
+              _offline(context),
+              const MiniPlayer(),
+              _pillNav(context),
+            ]),
+            _panel(context),
+          ]),
+        ),
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF111111) : Colors.white,
-          border: Border(
-            top: BorderSide(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.05),
-              width: 1.0,
-            ),
+    );
+  }
+
+  void _go(int i) {
+    innerNav.currentState?.popUntil((r) => r.isFirst);
+    setState(() => _current = i);
+  }
+
+  /// Now Playing naik dari posisi mini player (nilai panel 0..1), memudar masuk di awal geseran.
+  Widget _panel(BuildContext context) {
+    final u = context.u;
+    final h = MediaQuery.sizeOf(context).height;
+    // Puncak mini player: navbar (~37u + margin 14u) + mini (42u + margin 6u) dari bawah.
+    final from = h - MediaQuery.paddingOf(context).bottom - 99 * u;
+    panel.height = from;
+    return AnimatedBuilder(
+      animation: _ctrl,
+      child: const TrackTheme(tint: true, child: PlayerScreen()),
+      builder: (_, child) {
+        final v = _ctrl.value;
+        if (v == 0) return const SizedBox.shrink();
+        return Positioned(
+          top: (1 - v) * from,
+          left: 0,
+          right: 0,
+          height: h,
+          child: Opacity(
+            opacity: (v * 3).clamp(0.0, 1.0),
+            child: ClipRRect(borderRadius: BorderRadius.circular((1 - v) * 12 * u), child: child),
           ),
-        ),
-        child: SafeArea(
-          child: Container(
-            height: 70,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _buildNavItem(LucideIcons.home, 0),
-                _buildNavItem(LucideIcons.listMusic, 1),
-                _buildNavItem(LucideIcons.search, 2),
-                _buildNavItem(LucideIcons.disc, 3), // Albums
-                _buildNavItem(LucideIcons.users, 4), // Artists
-              ],
-            ),
+        );
+      },
+    );
+  }
+
+  /// .pillnav: margin 0 auto 14, padding 5, jarak 4, latar s2; tab aktif berlatar tinta + label, lainnya ikon saja.
+  /// kondisi.html "offline": banner kecil, bukan layar error; data tersimpan tetap tampil. Di atas mini player
+  /// supaya terlihat di tab mana pun. Lagu tetap bisa diputar selama CDN terjangkau; yang butuh server
+  /// (lirik yang belum tersimpan, cari lirik, lagu mirip) menunggu sampai tersambung lagi.
+  Widget _offline(BuildContext context) => ValueListenableBuilder(
+    valueListenable: ApiService().offlineNote,
+    builder: (_, off, _) {
+      if (!off) return const SizedBox.shrink();
+      final u = context.u;
+      final s = context.cs;
+      return Container(
+        margin: EdgeInsets.fromLTRB(7 * u, 0, 7 * u, 4 * u),
+        padding: EdgeInsets.symmetric(horizontal: 10 * u, vertical: 6 * u),
+        decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(10 * u)),
+        child: Row(children: [
+          ic(context, LucideIcons.wifiOff, color: s.secondary, size: 12),
+          SizedBox(width: 7 * u),
+          Expanded(
+            child: Text('Server Lament tidak terjangkau',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.body(9.5 * u, color: s.onSurface)),
           ),
-        ),
+          GestureDetector(
+            onTap: () => _fetchTracks(force: true),
+            child: Text('Coba lagi', style: AppTheme.body(9.5 * u, color: s.primary, weight: FontWeight.w600)),
+          ),
+        ]),
+      );
+    },
+  );
+
+  Widget _pillNav(BuildContext context) {
+    final u = context.u;
+    final s = context.cs;
+    return Padding(
+      padding: EdgeInsets.only(bottom: 14 * u + MediaQuery.paddingOf(context).bottom),
+      child: Container(
+        padding: EdgeInsets.all(5 * u),
+        decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(999)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < _tabs.length; i++) ...[
+            if (i > 0) SizedBox(width: 4 * u),
+            GestureDetector(
+              onTap: () => _go(i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: const Cubic(.2, .8, .2, 1),
+                padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 7 * u),
+                decoration: BoxDecoration(color: i == _current ? s.onSurface : Colors.transparent, borderRadius: BorderRadius.circular(999)),
+                child: AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: const Cubic(.2, .8, .2, 1),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(_tabs[i].$1, size: 15 * u * AppTheme.iconScale, color: i == _current ? s.surface : s.secondary),
+                    if (i == _current) ...[
+                      SizedBox(width: 5 * u),
+                      Text(_tabs[i].$2, style: AppTheme.body(9.5 * u, color: s.surface)),
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+          ],
+        ]),
       ),
     );
   }
