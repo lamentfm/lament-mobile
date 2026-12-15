@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- API dan gambar cover butuh internet di build release. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="lament_mobile"
+        android:label="Lament"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
