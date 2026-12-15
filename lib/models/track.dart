@@ -1,3 +1,5 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 class Track {
   final String id;
   final String title;
@@ -20,7 +22,8 @@ class Track {
   });
 
   String _getVariant(String url, String variant) {
-    if (url.isEmpty || !url.contains('cdn.lament.rynds.my.id')) return url;
+    final cdnHost = Uri.tryParse(dotenv.env['LAMENT_CDN_URL'] ?? '')?.host ?? 'cdn.lament.rynds.my.id';
+    if (url.isEmpty || !url.contains(cdnHost)) return url;
     
     // Check if it already has a variant to avoid double appending
     if (url.endsWith('_large.webp') || url.endsWith('_medium.webp') || url.endsWith('_small.webp')) {
