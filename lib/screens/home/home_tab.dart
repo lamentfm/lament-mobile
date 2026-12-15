@@ -1,191 +1,290 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/now_playing.dart';
+import '../../core/theme.dart';
 import '../../models/track.dart';
-import '../../widgets/settings_sheet.dart';
-import 'widgets/trending_tracks.dart';
+import '../../widgets/cover.dart';
+import '../../widgets/track_sheet.dart';
+import '../../widgets/ui.dart';
+import '../settings_screen.dart';
 
+String greeting() {
+  final h = DateTime.now().hour;
+  if (h < 11) return 'Selamat pagi';
+  if (h < 15) return 'Selamat siang';
+  if (h < 18) return 'Selamat sore';
+  return 'Selamat malam';
+}
+
+/// home.html hero: sapaan + pengaturan, kartu Lanjutkan, grid sering diputar, rak Trending.
 class HomeTab extends StatelessWidget {
+  const HomeTab({super.key, required this.tracks, required this.onRefresh, required this.onSeeAll});
   final List<Track> tracks;
-  final Map<String, String> artistImages;
   final Future<void> Function() onRefresh;
-
-  const HomeTab({
-    Key? key,
-    required this.tracks,
-    required this.artistImages,
-    required this.onRefresh,
-  }) : super(key: key);
+  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).primaryColor;
-    final size = MediaQuery.of(context).size;
+    final u = context.u;
+    final s = context.cs;
+    final quick = tracks.skip(1).take(6).toList();
+    final trending = tracks.skip(7).toList();
+    final w = (194 - 16) / 3 * u; // .hs: tiga cover mengisi lebar konten
 
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          Stack(
+    // Jarak status bar di luar daftar: isi yang digulir tidak naik menabrak jam dan ikon HP.
+    return Column(
+      children: [
+        statusGap(context),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: onRefresh,
+            color: s.primary,
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                pad(
+                  context,
+                  Row(
+                    children: [
+                      Expanded(child: ttl(context, greeting())),
+                      GestureDetector(
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                        child: ic(context, LucideIcons.settings),
+                      ),
+                    ],
+                  ),
+                ),
+                pad(context, ListenableBuilder(listenable: nowPlaying, builder: (_, _) => _resume(context))),
+                pad(
+                  context,
+                  Wrap(
+                    spacing: 6 * u,
+                    runSpacing: 6 * u,
+                    children: [
+                      for (final t in quick)
+                        GestureDetector(
+                          onTap: () => nowPlaying.play(tracks, tracks.indexOf(t)),
+                          onLongPress: () => showTrackSheet(context, t),
+                          child: Container(
+                            width: 94 * u,
+                            height: 30 * u,
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: s.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(6 * u),
+                            ),
+                            child: Row(
+                              children: [
+                                Cover(track: t, size: 30 * u, radius: 0),
+                                SizedBox(width: 6 * u),
+                                Expanded(
+                                  child: Text(
+                                    t.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.body(9.5 * u, color: s.onSurface, weight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (trending.isNotEmpty) ...[
+                  pad(context, sub(context, 'Trending minggu ini', small: 'Lihat semua', onSmall: onSeeAll)),
+                  SizedBox(
+                    height: w + 3 * u + 9 * 1.3 * u + 12 * u + 2 * u, // +2: kelonggaran pembulatan tinggi teks
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.fromLTRB(14 * u, 6 * u, 14 * u, 6 * u),
+                      itemCount: trending.length,
+                      separatorBuilder: (_, _) => SizedBox(width: 8 * u),
+                      itemBuilder: (_, i) => GestureDetector(
+                        onTap: () => nowPlaying.play(trending, i, source: 'Trending'),
+                        onLongPress: () => showTrackSheet(context, trending[i]),
+                        child: SizedBox(
+                          width: w,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Cover(track: trending[i], size: w),
+                              SizedBox(height: 3 * u),
+                              Text(
+                                trending[i].title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.body(9 * u, color: s.onSurface, weight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                SizedBox(height: 12 * u),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Kartu Lanjutkan: 16:9, radius 12, padding 10, teks putih kiri bawah, tombol putih 30 kanan.
+  Widget _resume(BuildContext context) {
+    final u = context.u;
+    final t = nowPlaying.track;
+    if (t == null) return const SizedBox();
+    final white = Colors.white.withValues(alpha: .8);
+    return GestureDetector(
+      onTap: () => nowPlaying.play(nowPlaying.tracks, nowPlaying.index, source: nowPlaying.source),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12 * u),
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              // Top Accent Box based on ronas11.webp
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  height: size.height * 0.4,
+              Cover(track: t, size: 194 * u, radius: 0),
+              if (t.coverUrl.isNotEmpty)
+                const DecoratedBox(
                   decoration: BoxDecoration(
-                    color: primary,
-                    borderRadius: const BorderRadius.only(
-                      bottomRight: Radius.circular(60),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      // Atas bening, gelap di bawah tempat teks: judul tetap terbaca di cover terang.
+                      stops: [.3, .65, 1],
+                      colors: [Colors.transparent, Color(0x73000000), Color(0xD9000000)],
                     ),
                   ),
                 ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 60), // SafeArea padding equivalent
-                  // Header
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Discover',
-                            style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500,
-                                ),
+              Padding(
+                padding: EdgeInsets.all(10 * u),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Lanjutkan', style: AppTheme.body(9 * u, color: white)),
+                          Text(
+                            t.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.body(12.5 * u, color: Colors.white, weight: FontWeight.w600),
                           ),
-                        ),
-                        GestureDetector(
-                          onTap: () => showSettingsSheet(context),
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              shape: BoxShape.circle,
+                          atPos(
+                            (p) => Text(
+                              '${artistNames(t)} · sisa ${mmss((t.duration * (1 - p)).round())}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.body(9.5 * u, color: white),
                             ),
-                            child: const Icon(Icons.more_horiz, color: Colors.white, size: 24),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  // Artist Cards Section (Vertical Rounded Rectangles)
-                  if (artistImages.isNotEmpty)
-                    SizedBox(
-                      height: 220, // Taller vertical rectangle
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        itemCount: artistImages.length,
-                        itemBuilder: (context, index) {
-                          final artistName = artistImages.keys.elementAt(index);
-                          final artistImg = artistImages.values.elementAt(index);
-                          return Container(
-                            width: 140, // Vertical rectangle proportions
-                            margin: const EdgeInsets.only(right: 16),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
-                              image: DecorationImage(
-                                image: NetworkImage(artistImg),
-                                fit: BoxFit.cover,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.15),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 5),
-                                ),
-                              ],
-                            ),
-                            child: Stack(
-                              children: [
-                                // Subtle gradient overlay for text readability
-                                Positioned(
-                                  bottom: 0,
-                                  left: 0,
-                                  right: 0,
-                                  height: 80,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: const BorderRadius.only(
-                                        bottomLeft: Radius.circular(24),
-                                        bottomRight: Radius.circular(24),
-                                      ),
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Colors.transparent,
-                                          Colors.black.withValues(alpha: 0.8),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                // Text label at bottom-left
-                                Positioned(
-                                  bottom: 16,
-                                  left: 16,
-                                  right: 60, // Leave space for play button
-                                  child: Text(
-                                    artistName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.spaceGrotesk(
-                                          color: Colors.white,
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                  ),
-                                ),
-                                // White circular play button at bottom-right
-                                Positioned(
-                                  bottom: 12,
-                                  right: 12,
-                                  child: Container(
-                                    width: 44, // Match reference image size
-                                    height: 44,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.white,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Center(
-                                      child: Icon(
-                                        Icons.play_arrow_rounded,
-                                        color: Colors.black,
-                                        size: 28,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                        ],
                       ),
                     ),
-                  const SizedBox(height: 32),
-                  // Tracks List directly on top of the accent box and overflowing below
-                  if (tracks.isNotEmpty) ...[
-                    TrendingTracks(tracks: tracks),
+                    Container(
+                      width: 30 * u,
+                      height: 30 * u,
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: Icon(
+                        nowPlaying.playing ? LucideIcons.pause : LucideIcons.play,
+                        size: 15 * u * AppTheme.iconScale,
+                        color: const Color(0xFF1A1214),
+                      ),
+                    ),
                   ],
-                  const SizedBox(height: 120), // Bottom padding for floating navbar
-                ],
+                ),
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
+/// kondisi.html "Skeleton Home": bentuk yang sama dengan Home, berkilau 1.4s.
+class HomeSkeleton extends StatefulWidget {
+  const HomeSkeleton({super.key});
+
+  @override
+  State<HomeSkeleton> createState() => _HomeSkeletonState();
+}
+
+class _HomeSkeletonState extends State<HomeSkeleton> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = context.u;
+    final s = context.cs;
+    Widget sk({double? w, double? h, double r = 6}) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(r * u)),
+    );
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        statusGap(context),
+        pad(context, sk(w: 194 * .55 * u, h: 16 * u)),
+        pad(context, AspectRatio(aspectRatio: 16 / 9, child: sk(r: 12))),
+        pad(
+          context,
+          Wrap(
+            spacing: 6 * u,
+            runSpacing: 6 * u,
+            children: [for (var i = 0; i < 4; i++) sk(w: 94 * u, h: 30 * u)],
+          ),
+        ),
+        pad(context, sk(w: 194 * .35 * u, h: 10 * u)),
+        pad(
+          context,
+          Row(
+            children: [
+              for (var i = 0; i < 3; i++)
+                Padding(
+                  padding: EdgeInsets.only(right: 8 * u),
+                  child: sk(w: 60 * u, h: 60 * u),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return body;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, child) => ShaderMask(
+        blendMode: BlendMode.srcATop,
+        shaderCallback: (r) => LinearGradient(
+          colors: [Colors.transparent, s.onSurface.withValues(alpha: .07), Colors.transparent],
+          transform: _Slide(_c.value * 2 - 1),
+        ).createShader(r),
+        child: child,
+      ),
+      child: body,
+    );
+  }
+}
+
+class _Slide extends GradientTransform {
+  const _Slide(this.x);
+  final double x;
+  @override
+  Matrix4 transform(Rect b, {TextDirection? textDirection}) => Matrix4.translationValues(b.width * x, 0, 0);
+}
