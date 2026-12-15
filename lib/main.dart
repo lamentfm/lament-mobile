@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+
+import 'core/config.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme.dart';
 import 'providers/theme_provider.dart';
-import 'screens/welcome_screen.dart';
+import 'screens/main/main_wrapper.dart';
+import 'screens/splash_screen.dart';
+import 'widgets/cover.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await dotenv.load(fileName: ".env");
-  } catch (e) {
-    print('Failed to load .env file');
-  }
+  // .env tidak lagi dibundel ke APK. models/track.dart masih membaca LAMENT_CDN_URL lewat dotenv,
+  // jadi isi dari config build.
+  dotenv.loadFromString(envString: 'LAMENT_CDN_URL=$cdnUrl');
 
   runApp(
     MultiProvider(
@@ -32,12 +34,13 @@ class LamentMobileApp extends StatelessWidget {
     return Consumer<ThemeProvider>(
       builder: (context, themeProvider, child) {
         return MaterialApp(
-          title: 'Lament Mobile',
+          title: 'Lament',
           debugShowCheckedModeBanner: false,
           themeMode: themeProvider.themeMode,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          home: const WelcomeScreen(),
+          builder: (_, child) => TrackTheme(child: child!),
+          home: const LamentSplash(child: MainWrapper()),
         );
       },
     );
