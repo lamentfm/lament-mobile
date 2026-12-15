@@ -48,3 +48,6 @@ app.*.map.json
 .widget_preview/
 
 .env
+
+# Konfigurasi build lokal (--dart-define-from-file)
+config.json
