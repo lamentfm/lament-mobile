@@ -333,6 +333,7 @@ class _LibraryTabState extends State<LibraryTab> {
       itemBuilder: (_, i) => TrackRow(
         track: renamed(first[names[i]]!, names[i]),
         round: true,
+        artist: names[i],
         subtitle: 'Artis · ${count[names[i]]} lagu',
         onTap: () => openArtist(c, names[i]),
       ),
