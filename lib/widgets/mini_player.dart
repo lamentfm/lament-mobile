@@ -26,11 +26,18 @@ class MiniPlayer extends StatelessWidget {
           onTap: panel.open,
           // Geser ke atas: Now Playing ikut naik mengikuti jari.
           onVerticalDragUpdate: (d) => panel.drag(d.delta.dy),
-          onVerticalDragEnd: (d) => panel.settle(d.primaryVelocity ?? 0),
+          onVerticalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            // Ketukan yang jarinya bergeser sedikit (layar sensitif) terbaca sebagai geseran: tetap buka.
+            if ((panel.c?.value ?? 0) < .02 && v.abs() < 300) return panel.open();
+            panel.settle(v);
+          },
           onHorizontalDragEnd: (d) {
             final v = d.primaryVelocity ?? 0;
-            if (v < -200) nowPlaying.next();
-            if (v > 200) nowPlaying.prev();
+            if (v < -200) return nowPlaying.next();
+            if (v > 200) return nowPlaying.prev();
+            panel.open(); // geser pelan/kecil = ketukan yang meleset
+
           },
           child: Container(
             margin: EdgeInsets.fromLTRB(8 * u, 0, 8 * u, 6 * u),
