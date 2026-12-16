@@ -9,7 +9,7 @@ import '../widgets/vinyl.dart';
 
 /// Pembuka "tirai terangkat" (referensi/gaya.html, bagian Pembuka).
 /// [child] (beranda) sudah dibangun di bawah tirai, jadi data dimuat selama animasi.
-/// Buka pertama: 2,6 dtk penuh. Buka berikutnya: intro dilewati, sekitar 1,5 dtk.
+/// Linimasa ditulis dalam satuan 2600 (referensi), diputar penuh tiap buka selama 3,4 dtk supaya tidak terasa tiba-tiba.
 class LamentSplash extends StatefulWidget {
   const LamentSplash({super.key, required this.child});
   final Widget child;
@@ -24,7 +24,7 @@ class _LamentSplashState extends State<LamentSplash> with SingleTickerProviderSt
   static const _kertas = Color(0xFFEFE8DE);
 
   late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
   bool _done = false;
   // Beranda pindah posisi di pohon saat tirai selesai; GlobalKey memindahkannya utuh, bukan membuat
   // MainWrapper baru (yang membuat daftar lagu diminta dua kali).
@@ -52,13 +52,7 @@ class _LamentSplashState extends State<LamentSplash> with SingleTickerProviderSt
       setState(() => _done = true);
       return;
     }
-    if (!seen) {
-      _c.forward(from: 0).ignore();
-      return;
-    }
-    // Sudah pernah lihat animasi penuh: langsung tirai terangkat (1500 ms dari 2600) dalam 650 ms.
-    _c.value = 1500 / _ms;
-    _c.animateTo(1, duration: const Duration(milliseconds: 650)).ignore();
+    _c.forward(from: 0).ignore();
   }
 
   @override
