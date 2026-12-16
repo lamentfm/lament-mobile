@@ -119,18 +119,7 @@ class _CariTabState extends State<CariTab> {
         statusGap(context),
         pad(
           context,
-          Row(
-            children: [
-              Expanded(child: _field(context)),
-              if (_active) ...[
-                SizedBox(width: 8 * u),
-                GestureDetector(
-                  onTap: _cancel,
-                  child: Text('Batal', style: AppTheme.body(11 * u, color: context.cs.secondary)),
-                ),
-              ],
-            ],
-          ),
+          _field(context),
         ),
         // Chip yang sama: sebelum mengetik = jelajahi semua lagu/artis/album, saat mengetik = saring hasil.
         pad(
@@ -203,6 +192,13 @@ class _CariTabState extends State<CariTab> {
               ),
             ),
           ),
+          // Hapus teks + tutup keyboard; tanpa teks tidak ada tombol (keluar cukup dengan pindah tab/back).
+          if (_q.text.isNotEmpty)
+            GestureDetector(
+              onTap: _cancel,
+              behavior: HitTestBehavior.opaque,
+              child: Padding(padding: EdgeInsets.only(left: 7 * u), child: ic(c, LucideIcons.x, color: s.secondary)),
+            ),
         ],
       ),
     );
