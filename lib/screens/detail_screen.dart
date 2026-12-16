@@ -111,7 +111,7 @@ class _DetailScreenState extends State<DetailScreen> {
             SizedBox(
               height: 228 * u,
               child: Stack(fit: StackFit.expand, children: [
-                Cover(track: t.first, size: double.infinity, radius: 0),
+                Cover(track: t.first, size: double.infinity, radius: 0, artist: widget.name),
                 DecoratedBox(
                     decoration: BoxDecoration(
                         gradient: LinearGradient(
