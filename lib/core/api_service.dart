@@ -171,10 +171,10 @@ class ApiService {
 
   void _loadPhotos(SharedPreferences p) {
     final s = p.getString(_photosKey);
-    if (s == null) {
-      _fetchPhotos(p);
-      return;
-    }
+    // Foto artis bisa diperbaiki tanpa versi katalog berubah: segarkan paling lama sehari sekali.
+    final age = DateTime.now().millisecondsSinceEpoch - (p.getInt('${_photosKey}_at') ?? 0);
+    if (s == null || age > const Duration(days: 1).inMilliseconds) _fetchPhotos(p);
+    if (s == null) return;
     artistPhotos.value = {
       for (final e in (json.decode(s) as Map).entries) e.key as String: List<String>.from(e.value as List),
     };
@@ -201,6 +201,7 @@ class ApiService {
       }
       artistPhotos.value = all;
       p.setString(_photosKey, json.encode(all));
+      p.setInt('${_photosKey}_at', DateTime.now().millisecondsSinceEpoch);
     } catch (e) {
       print('Error fetching artist photos: $e');
     }
