@@ -136,9 +136,7 @@ class ApiService {
         if (batch.last.length < 100) break;
       }
       // Disimpan dalam bentuk ringkas (tanpa images[] dst.): kecil di HP, cepat dibaca saat app dibuka.
-      final body = await Isolate.run(
-        () => json.encode([for (final d in pages) _normalize(Map<String, dynamic>.from(d as Map))]),
-      );
+      final body = await _encodeAsync(pages);
       final tracks = await _parseAsync(body);
       p.setString(_cacheKey, body);
       p.setInt(_checkedKey, now);
@@ -167,6 +165,12 @@ class ApiService {
   }
 
   static const _cacheKey = 'tracks_cache_v3'; // v3: semua lagu, bentuk ringkas
+
+  /// Static: closure di dalam getTracks ikut membawa konteks fungsinya (Future, `this`) yang tidak
+  /// bisa dikirim ke isolate. Di sini closure hanya membawa [pages].
+  static Future<String> _encodeAsync(List pages) => Isolate.run(
+        () => json.encode([for (final d in pages) _normalize(Map<String, dynamic>.from(d as Map))]),
+      );
 
   static List<Track> _parse(String body) => [
     for (final d in json.decode(body) as List) Track.fromJson(_normalize(Map<String, dynamic>.from(d as Map))),
