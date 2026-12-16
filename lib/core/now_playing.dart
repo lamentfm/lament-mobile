@@ -56,6 +56,9 @@ class NowPlaying extends ChangeNotifier {
   int index = 0;
   final List<Track> queue = []; // "Berikutnya di antrian", ditambah manual
   bool playing = false;
+
+  /// Alasan lagu terakhir gagal dimuat, ditampilkan layar utama sebagai snackbar.
+  final loadError = ValueNotifier<String?>(null);
   bool shuffle = false;
   bool repeat = false;
 
@@ -143,6 +146,8 @@ class NowPlaying extends ChangeNotifier {
       // lagu diganti sebelum selesai dimuat: biarkan pemuatan yang baru
     } catch (e) {
       debugPrint('Audio gagal dimuat (${t.title}): $e');
+      loadError.value = null; // pesan sama berturut-turut tetap memicu listener
+      loadError.value = e is PlayerException ? '${e.code} ${e.message ?? ''}'.trim() : '$e';
       _loaded = null;
       playing = false;
       notifyListeners();
