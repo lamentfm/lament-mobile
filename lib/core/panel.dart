@@ -9,8 +9,15 @@ class PlayerPanel {
   static const _curve = Cubic(.2, .8, .2, 1);
 
   bool get isOpen => (c?.value ?? 0) > 0;
-  void open() => c?.animateTo(1, curve: _curve);
-  void close() => c?.animateTo(0, curve: _curve);
+  void open() {
+    _from = null;
+    c?.animateTo(1, curve: _curve);
+  }
+
+  void close() {
+    _from = null;
+    c?.animateTo(0, curve: _curve);
+  }
 
   /// [dy] positif = jari turun.
   void drag(double dy) {
