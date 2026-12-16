@@ -356,15 +356,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           child: AnimatedBuilder(
                             animation: _sc,
                             builder: (_, _) {
-                              // Keadaan 1-2: 4 baris lirik. Keadaan 2 -> 3: memanjang sampai bawah layar.
+                              // Keadaan 1-2: satu baris lirik. Keadaan 2 -> 3: memanjang sampai bawah layar.
                               final p = _sc.hasClients ? (_sc.offset / range).clamp(0.0, 1.0) : 0.0;
                               final b = ((p - .5) / .5).clamp(0.0, 1.0);
                               final full = h - minE - 6 * u - 14 * u - mq.padding.bottom;
-                              final four = (20 * u + 4 * _lineH(u) + 6 * u + 9 * AppTheme.textScale * 1.4 * u).clamp(
+                              final one = (20 * u + _lineH(u) + 6 * u + 7.5 * AppTheme.textScale * 1.4 * u).clamp(
                                 0.0,
                                 full,
                               );
-                              return _LyricCard(track: t, height: four + (full - four) * b);
+                              return _LyricCard(track: t, height: one + (full - one) * b, compact: b == 0);
                             },
                           ),
                         ),
@@ -402,12 +402,13 @@ class _Head extends SliverPersistentHeaderDelegate {
 /// Tinggi satu baris lirik di kartu (AppTheme.sub 11.5, height 1.35).
 double _lineH(double u) => 11.5 * AppTheme.textScale * 1.35 * u;
 
-/// Kartu lirik di player: baris sebelum yang aktif selalu di atas, lalu baris aktif (penuh) dan berikutnya
-/// (redup) sebanyak yang muat. [height] diatur player: 4 baris, sampai bawah layar di keadaan 3.
+/// Kartu lirik di player. [compact] (keadaan 1-2): hanya baris yang sedang dinyanyikan. Saat memanjang:
+/// baris sebelum yang aktif di atas, lalu baris aktif (penuh) dan berikutnya (redup) sebanyak yang muat.
 class _LyricCard extends StatefulWidget {
-  const _LyricCard({required this.track, required this.height});
+  const _LyricCard({required this.track, required this.height, required this.compact});
   final Track track;
   final double height;
+  final bool compact;
 
   @override
   State<_LyricCard> createState() => _LyricCardState();
@@ -490,6 +491,20 @@ class _LyricCardState extends State<_LyricCard> {
                       : 'Lirik gagal dimuat, dicoba lagi sebentar lagi')
                           : 'Memuat lirik...',
                       style: style,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : widget.compact
+                  ? ValueListenableBuilder<int>(
+                      valueListenable: activeLine,
+                      builder: (_, _, _) {
+                        final on = lineAt(t);
+                        return AnimatedOpacity(
+                          opacity: on < 0 ? .45 : 1,
+                          duration: const Duration(milliseconds: 250),
+                          child: Text(lines[on < 0 ? 0 : on].text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        );
+                      },
                     )
                   : SingleChildScrollView(
                       controller: _lc,
@@ -515,11 +530,16 @@ class _LyricCardState extends State<_LyricCard> {
                       ),
                     ),
             ),
-            SizedBox(height: 6 * u),
-            Text(
-              lines.isEmpty ? 'Lirik' : 'Lirik - Lihat semua',
-              style: AppTheme.body(9 * u, color: s.onSurface.withValues(alpha: .6), weight: FontWeight.w500),
-            ),
+            if (lines.isNotEmpty) ...[
+              SizedBox(height: 6 * u),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '- Lihat semua',
+                  style: AppTheme.body(7.5 * u, color: s.onSurface.withValues(alpha: .6), weight: FontWeight.w500),
+                ),
+              ),
+            ],
           ],
         ),
       ),
