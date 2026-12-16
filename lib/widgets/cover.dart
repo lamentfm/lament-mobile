@@ -5,7 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../core/api_service.dart' show lyricsOf;
+import '../core/api_service.dart' show artistPhoto, artistPhotos, lyricsOf;
 import '../core/now_playing.dart';
 import '../core/theme.dart';
 import '../models/track.dart';
@@ -112,8 +112,20 @@ String mmss(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 
 /// .cv: sampul. Gambar dari API, gradasi k bila kosong atau gagal.
 class Cover extends StatelessWidget {
-  const Cover({super.key, required this.track, required this.size, this.decode, this.radius, this.round = false, this.shadow});
+  const Cover({
+    super.key,
+    required this.track,
+    required this.size,
+    this.decode,
+    this.radius,
+    this.round = false,
+    this.shadow,
+    this.artist,
+  });
   final Track track;
+
+  /// Wajah artis: foto asli artis bila ada, cover [track] hanya cadangan.
+  final String? artist;
   final double size;
 
   /// Ukuran decode tetap untuk cover yang ukurannya beranimasi (player saat di-drag). Tanpa ini tiap frame
@@ -132,12 +144,16 @@ class Cover extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => artist == null
+      ? _image(context)
+      : ValueListenableBuilder(valueListenable: artistPhotos, builder: (_, _, _) => _image(context));
+
+  Widget _image(BuildContext context) {
     final grad = DecoratedBox(decoration: BoxDecoration(gradient: kGradient(kIndex(track.id))));
     // size: double.infinity (header artis) = selebar layar; tanpa ini .round() melempar error dan cover jadi kotak abu.
     final d = decode ?? size;
     final px = ((d.isFinite ? d : MediaQuery.sizeOf(context).width) * MediaQuery.devicePixelRatioOf(context)).round();
-    final u = url(track, px);
+    final u = (artist == null ? null : artistPhoto(artist!, px)) ?? url(track, px);
     return Container(
       width: size,
       height: size,
@@ -148,7 +164,7 @@ class Cover extends StatelessWidget {
         boxShadow: shadow,
         color: context.cs.surfaceContainerHigh, // gambar muncul pelan dari warna ini, bukan dari latar halaman
       ),
-      child: track.coverUrl.isEmpty
+      child: u.isEmpty
           ? grad
           : Image(
               // Disimpan di HP (tidak diunduh ulang tiap buka app), di-decode seukuran tampil.
@@ -297,6 +313,7 @@ class TrackRow extends StatelessWidget {
     this.query = '',
     this.on = false,
     this.round = false,
+    this.artist,
     this.onLongPress,
   });
   final Track track;
@@ -308,6 +325,9 @@ class TrackRow extends StatelessWidget {
   final bool on;
   final bool round;
 
+  /// Baris artis: tampilkan foto artis ini, bukan cover [track].
+  final String? artist;
+
   @override
   Widget build(BuildContext context) {
     final u = context.u;
@@ -318,7 +338,7 @@ class TrackRow extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: 5 * u),
         child: Row(children: [
-          Cover(track: track, size: 30 * u, round: round),
+          Cover(track: track, size: 30 * u, round: round, artist: artist),
           SizedBox(width: 8 * u),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
