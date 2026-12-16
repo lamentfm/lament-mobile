@@ -356,11 +356,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           child: AnimatedBuilder(
                             animation: _sc,
                             builder: (_, _) {
-                              // Keadaan 1-2: satu baris lirik. Keadaan 2 -> 3: memanjang sampai bawah layar.
+                              // Keadaan 1-2: satu baris lirik (tinggi 2 baris: lirik panjang turun ke baris kedua). Keadaan 2 -> 3: memanjang sampai bawah layar.
                               final p = _sc.hasClients ? (_sc.offset / range).clamp(0.0, 1.0) : 0.0;
                               final b = ((p - .5) / .5).clamp(0.0, 1.0);
                               final full = h - minE - 6 * u - 14 * u - mq.padding.bottom;
-                              final one = (20 * u + _lineH(u) + 6 * u + 7.5 * AppTheme.textScale * 1.4 * u).clamp(
+                              final one = (20 * u + 2 * _lineH(u) + 6 * u + 7.5 * AppTheme.textScale * 1.4 * u).clamp(
                                 0.0,
                                 full,
                               );
@@ -502,7 +502,7 @@ class _LyricCardState extends State<_LyricCard> {
                         return AnimatedOpacity(
                           opacity: on < 0 ? .45 : 1,
                           duration: const Duration(milliseconds: 250),
-                          child: Text(lines[on < 0 ? 0 : on].text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          child: Text(lines[on < 0 ? 0 : on].text, style: style, maxLines: 2, overflow: TextOverflow.ellipsis),
                         );
                       },
                     )
