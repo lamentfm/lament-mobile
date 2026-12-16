@@ -231,6 +231,7 @@ class _CariTabState extends State<CariTab> {
       track: renamed(t, name),
       subtitle: subtitle,
       round: true,
+      artist: name,
       query: _query,
       trailing: trailing,
       onTap: () {
@@ -462,7 +463,7 @@ class _CariTabState extends State<CariTab> {
                     width: 1.5 * u,
                   ),
                 ),
-                child: Cover(track: face[a]!, size: w - 3 * u, round: true),
+                child: Cover(track: face[a]!, size: w - 3 * u, round: true, artist: a),
               ),
               SizedBox(height: 4 * u),
               Text(
@@ -632,7 +633,7 @@ class _CariTabState extends State<CariTab> {
             decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(12 * u)),
             child: Row(
               children: [
-                Cover(track: topList.first, size: 52 * u, round: topArtist != null),
+                Cover(track: topList.first, size: 52 * u, round: topArtist != null, artist: topArtist),
                 SizedBox(width: 10 * u),
                 Expanded(
                   child: Column(
