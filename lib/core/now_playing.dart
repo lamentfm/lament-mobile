@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
+import '../widgets/cover.dart' show Cover, artistNames, coverCache;
 import 'api_service.dart' show queueSimilar;
 import 'config.dart';
 
@@ -41,6 +43,55 @@ AudioSource _source(Track t) => AudioSource.uri(Uri.parse(t.audioUrl), headers: 
 class NowPlaying extends ChangeNotifier {
   NowPlaying() {
     _attach();
+    addListener(_syncMedia);
+  }
+
+  // Kontrol musik di notifikasi, layar kunci, dan panel kontrol (MainActivity: MediaSession bawaan Android).
+  static const _media = MethodChannel('lament/media');
+  bool _mediaReady = false;
+  String? _artFor; // id lagu yang cover-nya sudah dicari
+  String? _art; // path file cover di cache HP
+
+  Future<void> _syncMedia() async {
+    final t = track;
+    if (t == null) return;
+    if (!_mediaReady) {
+      _mediaReady = true; // didaftarkan saat lagu pertama, bukan di konstruktor (tes tanpa binding)
+      _media.setMethodCallHandler((c) async {
+        switch (c.method) {
+          case 'play':
+            if (!playing) toggle();
+          case 'pause':
+            if (playing) toggle();
+          case 'next':
+            next();
+          case 'prev':
+            prev();
+          case 'seek':
+            seekTo(Duration(milliseconds: c.arguments as int));
+        }
+      });
+    }
+    if (_artFor != t.id) {
+      _artFor = t.id;
+      _art = null;
+      final url = Cover.url(t, 300);
+      if (url.isNotEmpty) {
+        try {
+          _art = (await coverCache.getSingleFile(url, headers: _cdnHeaders)).path;
+        } catch (_) {}
+      }
+      if (track?.id != t.id) return; // lagu sudah berganti saat cover dicari
+    }
+    _media.invokeMethod('update', {
+      'title': t.title,
+      'artist': artistNames(t),
+      'album': t.albumTitle ?? '',
+      'art': _art,
+      'duration': (_p.duration ?? Duration(seconds: t.duration)).inMilliseconds,
+      'position': position.inMilliseconds,
+      'playing': playing,
+    }).catchError((_) => null); // iOS/tes: belum ada pasangan native
   }
 
   AudioPlayer _p = _newPlayer();
@@ -211,7 +262,7 @@ class NowPlaying extends ChangeNotifier {
   void seek(double p) {
     progress.value = p.clamp(0, 1);
     final d = _p.duration ?? Duration(seconds: track?.duration ?? 0);
-    if (_loaded == track?.id) _p.seek(d * progress.value);
+    if (_loaded == track?.id) _p.seek(d * progress.value).then((_) => _syncMedia());
   }
 
   /// Lompat ke waktu tertentu (tap baris lirik).
@@ -241,7 +292,7 @@ class NowPlaying extends ChangeNotifier {
   /// Seperti pemutar lain: lewat 3 detik = ulang lagu ini, selain itu lagu sebelumnya.
   void prev() {
     if (_p.position > const Duration(seconds: 3) || index == 0) {
-      _p.seek(Duration.zero);
+      _p.seek(Duration.zero).then((_) => _syncMedia());
       return;
     }
     index--;
