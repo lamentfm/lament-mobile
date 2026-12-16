@@ -37,10 +37,21 @@ class _MainWrapperState extends State<MainWrapper> with SingleTickerProviderStat
     super.initState();
     panel.c = _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
     _fetchTracks();
+    nowPlaying.loadError.addListener(_loadFailed);
+  }
+
+  void _loadFailed() {
+    final why = nowPlaying.loadError.value;
+    if (why == null || !mounted) return;
+    snack(context, 'Lagu gagal diputar · $why', action: 'Coba lagi', onAction: () {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      nowPlaying.toggle();
+    });
   }
 
   @override
   void dispose() {
+    nowPlaying.loadError.removeListener(_loadFailed);
     // Splash bisa membuat MainWrapper baru sebelum yang lama dibuang: jangan hapus milik yang baru.
     if (panel.c == _ctrl) panel.c = null;
     _ctrl.dispose();
