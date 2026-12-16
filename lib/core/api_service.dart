@@ -95,6 +95,7 @@ class ApiService {
       p.remove(k);
     }
     final saved = p.getString(_cacheKey);
+    _loadPhotos(p);
     final now = DateTime.now().millisecondsSinceEpoch;
     int? version;
     if (saved != null) {
@@ -139,6 +140,7 @@ class ApiService {
       final body = await _encodeAsync(pages);
       final tracks = await _parseAsync(body);
       p.setString(_cacheKey, body);
+      _fetchPhotos(p); // katalog berubah: artis baru / foto baru ikut diunduh
       p.setInt(_checkedKey, now);
       // Daftar lagu tidak menunggu versi: versi disimpan begitu datang.
       if (version != null) {
@@ -165,6 +167,44 @@ class ApiService {
   }
 
   static const _cacheKey = 'tracks_cache_v3'; // v3: semua lagu, bentuk ringkas
+  static const _photosKey = 'artist_photos_v1';
+
+  void _loadPhotos(SharedPreferences p) {
+    final s = p.getString(_photosKey);
+    if (s == null) {
+      _fetchPhotos(p);
+      return;
+    }
+    artistPhotos.value = {
+      for (final e in (json.decode(s) as Map).entries) e.key as String: List<String>.from(e.value as List),
+    };
+  }
+
+  /// Semua artis dari /artists (100 per halaman): nama -> URL foto kecil, sedang, besar.
+  Future<void> _fetchPhotos(SharedPreferences p) async {
+    try {
+      final all = <String, List<String>>{};
+      for (var o = 0; ; o += 100) {
+        final r = await http
+            .get(Uri.parse('$_baseUrl/artists?limit=100&offset=$o'), headers: _headers)
+            .timeout(const Duration(seconds: 30));
+        if (r.statusCode != 200) return;
+        final l = json.decode(r.body) as List;
+        for (final a in l) {
+          final sized = [
+            for (final i in (a['images'] as List? ?? const []))
+              if (i['width'] != null) i,
+          ]..sort((x, y) => (x['width'] as num).compareTo(y['width'] as num));
+          if (sized.isNotEmpty) all[a['name'] as String] = [for (final i in sized) i['url'] as String];
+        }
+        if (l.length < 100) break;
+      }
+      artistPhotos.value = all;
+      p.setString(_photosKey, json.encode(all));
+    } catch (e) {
+      print('Error fetching artist photos: $e');
+    }
+  }
 
   /// Static: closure di dalam getTracks ikut membawa konteks fungsinya (Future, `this`) yang tidak
   /// bisa dikirim ke isolate. Di sini closure hanya membawa [pages].
@@ -290,6 +330,17 @@ class ApiService {
 }
 
 typedef Lyric = ({int t, String text});
+
+/// Foto artis (nama -> URL kecil 150, sedang 400, besar 800), diisi ApiService dari /artists.
+final artistPhotos = ValueNotifier<Map<String, List<String>>>({});
+
+/// Foto [artist] yang cukup tajam untuk [px] piksel, atau null bila artis belum punya foto.
+String? artistPhoto(String artist, int px) {
+  final l = artistPhotos.value[artist];
+  if (l == null || l.isEmpty) return null;
+  if (saveData) px = px.clamp(0, 420);
+  return l[(px <= 160 ? 0 : px <= 420 ? 1 : 2).clamp(0, l.length - 1)];
+}
 
 /// Pengganti tombol suka (Lament tanpa akun): lagu yang mirip [t] masuk ke akhir antrian.
 /// Hanya lagu yang ada di Library dan belum diputar/diantrikan. Hasil: jumlah yang ditambahkan.
