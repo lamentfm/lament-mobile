@@ -164,7 +164,7 @@ class _CariTabState extends State<CariTab> {
     final u = c.u;
     final s = c.cs;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 10 * u), // lebih besar: permintaan user
+      padding: EdgeInsets.symmetric(horizontal: 11 * u, vertical: 7.5 * u), // di antara 5 (terlalu tipis) dan 10 (terlalu besar)
       decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(10 * u)),
       foregroundDecoration: _active
           ? BoxDecoration(
@@ -184,11 +184,11 @@ class _CariTabState extends State<CariTab> {
               textInputAction: TextInputAction.search,
               cursorColor: s.primary,
               cursorWidth: 1,
-              cursorHeight: 14 * u,
-              style: AppTheme.body(12.5 * u, color: s.onSurface),
+              cursorHeight: 13 * u,
+              style: AppTheme.body(12 * u, color: s.onSurface),
               decoration: InputDecoration.collapsed(
                 hintText: 'Lagu, artis, atau sepotong lirik',
-                hintStyle: AppTheme.body(12.5 * u, color: s.secondary),
+                hintStyle: AppTheme.body(12 * u, color: s.secondary),
               ),
             ),
           ),
@@ -511,9 +511,12 @@ class _CariTabState extends State<CariTab> {
     final q = _query.toLowerCase(); // kosong = chip Lagu/Artis/Album tanpa kata kunci: tampilkan semua
     bool has(String x) => x.toLowerCase().contains(q);
     final all = widget.tracks;
-    final songs = all
-        .where((t) => has(t.title) || t.artists.any((a) => has(a.name)) || has(t.albumTitle ?? ''))
-        .toList();
+    // Tiap kata cukup ada di judul, artis, atau album: "saturn sza" menemukan Saturn oleh SZA.
+    final words = q.split(' ').where((w) => w.isNotEmpty);
+    final songs = all.where((t) {
+      final hay = '${t.title} ${t.artists.map((a) => a.name).join(' ')} ${t.albumTitle ?? ''}'.toLowerCase();
+      return words.every(hay.contains);
+    }).toList();
     if (_apiQ == _query && _apiIds.isNotEmpty) {
       final byId = {for (final t in all) t.id: t};
       final local = {for (final t in songs) t.id};
