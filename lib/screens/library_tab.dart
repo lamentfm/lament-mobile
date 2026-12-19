@@ -18,7 +18,6 @@ const _sorts = [
   ('Artis', 'Artis'),
   ('Paling sering diputar', 'Sering diputar'),
 ];
-const _letters = ['A', 'D', 'H', 'L', 'M', 'R', 'T', 'Z'];
 
 /// library.html hero: chip jenis, bar urut, baris lagu + durasi, indeks huruf di kanan.
 class LibraryTab extends StatefulWidget {
@@ -34,7 +33,6 @@ class _LibraryTabState extends State<LibraryTab> {
   final _sc = ScrollController();
   int _chip = 0, _sort = 0;
   bool _grid = false;
-  String? _drag; // huruf yang sedang digeser (gelembung)
 
   @override
   void dispose() {
@@ -163,105 +161,24 @@ class _LibraryTabState extends State<LibraryTab> {
         Expanded(
           child: _grid
               ? _coverGrid(c, [for (final t in list) (t, t.title, artistNames(t), () => nowPlaying.play(list, list.indexOf(t)))])
-              : Stack(
-                  children: [
-                    ListenableBuilder(
-                      listenable: nowPlaying,
-                      builder: (_, _) => ListView.builder(
-                        controller: _sc,
-                        padding: EdgeInsets.fromLTRB(14 * u, 6 * u, 20 * u, 12 * u),
-                        itemExtent: row,
-                        itemCount: list.length,
-                        itemBuilder: (_, i) => TrackRow(
-                          track: list[i],
-                          on: nowPlaying.track?.id == list[i].id,
-                          trailing: durationText(c, list[i]),
-                          onTap: () => nowPlaying.play(list, i),
-                          onLongPress: () => showTrackSheet(c, list[i]),
-                        ),
-                      ),
+              : ListenableBuilder(
+                  listenable: nowPlaying,
+                  builder: (_, _) => ListView.builder(
+                    controller: _sc,
+                    padding: EdgeInsets.fromLTRB(14 * u, 6 * u, 14 * u, 12 * u),
+                    itemExtent: row,
+                    itemCount: list.length,
+                    itemBuilder: (_, i) => TrackRow(
+                      track: list[i],
+                      on: nowPlaying.track?.id == list[i].id,
+                      trailing: durationText(c, list[i]),
+                      onTap: () => nowPlaying.play(list, i),
+                      onLongPress: () => showTrackSheet(c, list[i]),
                     ),
-                    _az(c, list, row),
-                  ],
+                  ),
                 ),
         ),
       ],
-    );
-  }
-
-  /// .az: huruf 7 di kanan, huruf lagu yang diputar beraksen; geser menampilkan .bubble.
-  Widget _az(BuildContext c, List<Track> list, double row) {
-    final u = c.u;
-    final s = c.cs;
-    final cur = nowPlaying.track?.title.substring(0, 1).toUpperCase();
-    return Positioned.fill(
-      child: LayoutBuilder(
-        builder: (_, box) {
-          void jump(double dy) {
-            final l = _letters[(dy / box.maxHeight * _letters.length).floor().clamp(0, _letters.length - 1)];
-            final i = list.indexWhere((t) => t.title.toUpperCase().compareTo(l) >= 0);
-            if (i >= 0 && _sc.hasClients) _sc.jumpTo((i * row).clamp(0, _sc.position.maxScrollExtent));
-            setState(() => _drag = l);
-          }
-
-          return Stack(
-            children: [
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: 16 * u,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onVerticalDragStart: (d) => jump(d.localPosition.dy),
-                  onVerticalDragUpdate: (d) => jump(d.localPosition.dy),
-                  onVerticalDragEnd: (_) => setState(() => _drag = null),
-                  onTapDown: (d) => jump(d.localPosition.dy),
-                  onTapUp: (_) => setState(() => _drag = null),
-                  child: Padding(
-                    padding: EdgeInsets.only(right: 3 * u),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (final l in _letters)
-                          Text(
-                            l,
-                            style: AppTheme.body(
-                              7 * u,
-                              color: l == (_drag ?? cur) ? s.primary : s.secondary,
-                              weight: l == (_drag ?? cur) ? FontWeight.w700 : FontWeight.w400,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (_drag != null)
-                Positioned(
-                  right: 22 * u,
-                  top: (_letters.indexOf(_drag!) + .5) / _letters.length * box.maxHeight - 20 * u,
-                  child: Container(
-                    width: 40 * u,
-                    height: 40 * u,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: s.primary,
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(20 * u),
-                        topRight: Radius.circular(20 * u),
-                        bottomLeft: Radius.circular(20 * u),
-                        bottomRight: Radius.circular(4 * u),
-                      ),
-                    ),
-                    child: Text(_drag!, style: AppTheme.ttl(18 * u, color: s.surface)),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
     );
   }
 
