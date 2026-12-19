@@ -147,8 +147,12 @@ class Cover extends StatelessWidget {
     this.round = false,
     this.shadow,
     this.artist,
+    this.thumb = false,
   });
   final Track track;
+
+  /// Label kecil (piringan): selalu varian small, gambar yang sama dengan tintOf, jadi sekali unduh.
+  final bool thumb;
 
   /// Wajah artis: foto asli artis bila ada, cover [track] hanya cadangan.
   final String? artist;
@@ -161,13 +165,17 @@ class Cover extends StatelessWidget {
   final bool round;
   final List<BoxShadow>? shadow;
 
-  /// Varian CDN terkecil yang masih tajam: small 150 (baris lagu), medium 400, large 800 (player).
+  /// Varian CDN terkecil yang masih tajam: small 64, medium 300, large 640 (ukuran asli di R2).
   static String url(Track t, int px) {
-    if (saveData) px = px.clamp(0, 420); // Hemat data: paling besar ukuran sedang (~9 KB)
+    if (saveData) px = px.clamp(0, 300); // Hemat data: paling besar ukuran sedang (~9 KB)
     final s = t.coverThumb;
     if (s == null || !s.contains('_small.webp')) return px > 200 ? t.coverUrl : s ?? t.coverUrl;
-    return px <= 160 ? s : px <= 420 ? s.replaceFirst('_small.webp', '_medium.webp') : t.coverUrl;
+    return px <= 64 ? s : px <= 300 ? s.replaceFirst('_small.webp', '_medium.webp') : t.coverUrl;
   }
+
+  /// Varian CDN di-decode seukuran aslinya: satu URL = satu entri cache memori, jadi cover yang sama di
+  /// list dan sheet aksi tampil langsung tanpa decode ulang.
+  static int? _native(String u) => u.contains('_small.webp') ? 64 : u.contains('_medium.webp') ? 300 : u.contains('_large.webp') ? 640 : null;
 
   @override
   Widget build(BuildContext context) => artist == null
@@ -179,7 +187,7 @@ class Cover extends StatelessWidget {
     // size: double.infinity (header artis) = selebar layar; tanpa ini .round() melempar error dan cover jadi kotak abu.
     final d = decode ?? size;
     final px = ((d.isFinite ? d : MediaQuery.sizeOf(context).width) * MediaQuery.devicePixelRatioOf(context)).round();
-    final u = (artist == null ? null : artistPhoto(artist!, px)) ?? url(track, px);
+    final u = (artist == null ? null : artistPhoto(artist!, px)) ?? url(track, thumb ? 64 : px);
     return Container(
       width: size,
       height: size,
@@ -194,7 +202,7 @@ class Cover extends StatelessWidget {
           ? grad
           : Image(
               // Disimpan di HP (tidak diunduh ulang tiap buka app), di-decode seukuran tampil.
-              image: ResizeImage.resizeIfNeeded(px, null, coverImage(u)),
+              image: ResizeImage.resizeIfNeeded(_native(u) ?? px, null, coverImage(u)),
               fit: BoxFit.cover,
               // Dari cache memori: langsung. Selama diunduh/di-decode: kilau loading (img[loading=lazy] di web),
               // lalu gambar tajam muncul pelan 300 ms. Bukan thumb kecil yang diperbesar (buram lalu tajam).
