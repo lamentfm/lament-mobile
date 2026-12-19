@@ -28,7 +28,7 @@ class ApiService {
   /// Hanya field yang dipakai app: cache di HP jadi kecil dan cepat dibaca. Aman dipanggil ulang
   /// pada hasilnya sendiri (cache tersimpan sudah dalam bentuk ini).
   static Map<String, dynamic> _normalize(Map<String, dynamic> d) {
-    // API: large 800, medium 400, small 150, lalu file asli TANPA width. File asli jangan jadi thumbnail.
+    // API: large 640, medium 300, small 64, lalu file asli TANPA width. File asli jangan jadi thumbnail.
     final all = [for (final i in (d['images'] as List? ?? const [])) Map<String, dynamic>.from(i as Map)];
     final sized = all.where((i) => i['width'] != null).toList()
       ..sort((a, b) => (b['width'] as num).compareTo(a['width'] as num));
@@ -339,8 +339,8 @@ final artistPhotos = ValueNotifier<Map<String, List<String>>>({});
 String? artistPhoto(String artist, int px) {
   final l = artistPhotos.value[artist];
   if (l == null || l.isEmpty) return null;
-  if (saveData) px = px.clamp(0, 420);
-  return l[(px <= 160 ? 0 : px <= 420 ? 1 : 2).clamp(0, l.length - 1)];
+  if (saveData) px = px.clamp(0, 300);
+  return l[(px <= 64 ? 0 : px <= 300 ? 1 : 2).clamp(0, l.length - 1)];
 }
 
 /// Pengganti tombol suka (Lament tanpa akun): lagu yang mirip [t] masuk ke akhir antrian.
