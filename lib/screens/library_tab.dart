@@ -12,6 +12,7 @@ import 'cari_tab.dart' show renamed;
 import 'detail_screen.dart';
 
 const _sorts = [
+  ('Pertama ditambahkan', 'Pertama'), // urutan dari API: lagu yang paling awal di-scrape dulu
   ('Terbaru ditambahkan', 'Terbaru'),
   ('Judul A sampai Z', 'Judul'),
   ('Artis', 'Artis'),
@@ -44,9 +45,10 @@ class _LibraryTabState extends State<LibraryTab> {
   List<Track> get _sorted {
     final l = [...widget.tracks];
     final n = nowPlaying.playCounts;
-    if (_sort == 3) l.sort((a, b) => (n[b.id] ?? 0).compareTo(n[a.id] ?? 0)); // hitungan putar di HP ini
-    if (_sort == 1) l.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    if (_sort == 2) l.sort((a, b) => artistNames(a).toLowerCase().compareTo(artistNames(b).toLowerCase()));
+    if (_sort == 1) return l.reversed.toList();
+    if (_sort == 4) l.sort((a, b) => (n[b.id] ?? 0).compareTo(n[a.id] ?? 0)); // hitungan putar di HP ini
+    if (_sort == 2) l.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    if (_sort == 3) l.sort((a, b) => artistNames(a).toLowerCase().compareTo(artistNames(b).toLowerCase()));
     return l;
   }
 
