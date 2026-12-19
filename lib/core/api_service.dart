@@ -91,7 +91,7 @@ class ApiService {
     offline = false;
     final p = await SharedPreferences.getInstance();
     // Sisa versi lama: cache 100 lagu mentah dan lirik (pindah ke SharedPreferencesAsync, lihat getLyrics).
-    for (final k in p.getKeys().where((k) => k == 'tracks_cache' || k.startsWith('lyr_')).toList()) {
+    for (final k in p.getKeys().where((k) => k == 'tracks_cache' || k == 'tracks_cache_v3' || k.startsWith('lyr_')).toList()) {
       p.remove(k);
     }
     final saved = p.getString(_cacheKey);
@@ -118,7 +118,7 @@ class ApiService {
       // 5 halaman sekaligus (paralel): di jaringan HP yang lambat, waktunya ~1 kali jeda, bukan 5 kali.
       Future<List> page(int offset) async {
         final r = await http
-            .get(Uri.parse('$_baseUrl/tracks?sort=newest&limit=100&offset=$offset'), headers: _headers)
+            .get(Uri.parse('$_baseUrl/tracks?sort=oldest&limit=100&offset=$offset'), headers: _headers)
             .timeout(const Duration(seconds: 40));
         if (r.statusCode != 200) {
           throw 'HTTP ${r.statusCode}${r.statusCode == 401 ? ' (LAMENT_API_KEY kosong/salah)' : ''}';
@@ -166,7 +166,7 @@ class ApiService {
     return demoTracks;
   }
 
-  static const _cacheKey = 'tracks_cache_v3'; // v3: semua lagu, bentuk ringkas
+  static const _cacheKey = 'tracks_cache_v4'; // v4: urut scrape, paling awal dulu
   static const _photosKey = 'artist_photos_v1';
 
   void _loadPhotos(SharedPreferences p) {
