@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -9,6 +11,15 @@ import '../../widgets/track_sheet.dart';
 import '../../widgets/ui.dart';
 import '../settings_screen.dart';
 
+/// Benih acak sekali per app dibuka: pilihan cepat berganti tiap buka, tetap selama app terbuka.
+final _launch = Random().nextInt(1 << 30);
+
+/// Benih harian: Trending berganti tiap tengah malam, sama sepanjang hari.
+int _daySeed() {
+  final d = DateTime.now();
+  return d.year * 10000 + d.month * 100 + d.day;
+}
+
 String greeting() {
   final h = DateTime.now().hour;
   if (h < 11) return 'Selamat pagi';
@@ -17,7 +28,7 @@ String greeting() {
   return 'Selamat malam';
 }
 
-/// home.html hero: sapaan + pengaturan, kartu Lanjutkan, grid sering diputar, rak Trending.
+/// home.html hero: sapaan + pengaturan, banner lagu terakhir, pilihan cepat acak, rak Trending harian.
 class HomeTab extends StatelessWidget {
   const HomeTab({super.key, required this.tracks, required this.onRefresh, required this.onSeeAll});
   final List<Track> tracks;
@@ -28,8 +39,9 @@ class HomeTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final u = context.u;
     final s = context.cs;
-    final quick = tracks.skip(1).take(6).toList();
-    final trending = tracks.skip(7).toList();
+    // Diacak di HP (tanpa request tambahan), bukan lagu teratas = lagu yang terakhir masuk katalog.
+    final quick = ([...tracks]..shuffle(Random(_launch + 1))).take(6).toList();
+    final trending = ([...tracks]..shuffle(Random(_daySeed()))).take(15).toList();
     final w = (194 - 16) / 3 * u; // .hs: tiga cover mengisi lebar konten
 
     // Jarak status bar di luar daftar: isi yang digulir tidak naik menabrak jam dan ikon HP.
@@ -55,7 +67,7 @@ class HomeTab extends StatelessWidget {
                     ],
                   ),
                 ),
-                pad(context, ListenableBuilder(listenable: nowPlaying, builder: (_, _) => _resume(context))),
+                pad(context, ListenableBuilder(listenable: nowPlaying, builder: (_, _) => _banner(context))),
                 pad(
                   context,
                   Wrap(
@@ -134,14 +146,16 @@ class HomeTab extends StatelessWidget {
     );
   }
 
-  /// Kartu Lanjutkan: 16:9, radius 12, padding 10, teks putih kiri bawah, tombol putih 30 kanan.
-  Widget _resume(BuildContext context) {
+  /// Banner 16:9: lagu yang sedang/terakhir diputar ("Lanjutkan"), atau lagu acak pertama setelah install
+  /// ("Untukmu", lihat NowPlaying.seed). Tap = putar/jeda di posisi terakhir.
+  Widget _banner(BuildContext context) {
     final u = context.u;
     final t = nowPlaying.track;
     if (t == null) return const SizedBox();
     final white = Colors.white.withValues(alpha: .8);
     return GestureDetector(
-      onTap: () => nowPlaying.play(nowPlaying.tracks, nowPlaying.index, source: nowPlaying.source),
+      onTap: nowPlaying.toggle,
+      onLongPress: () => showTrackSheet(context, t),
       child: AspectRatio(
         aspectRatio: 16 / 9,
         child: ClipRRect(
@@ -172,7 +186,10 @@ class HomeTab extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.end,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Lanjutkan', style: AppTheme.body(9 * u, color: white)),
+                          Text(
+                            (nowPlaying.playCounts[t.id] ?? 0) > 0 ? 'Lanjutkan' : 'Untukmu',
+                            style: AppTheme.body(9 * u, color: white),
+                          ),
                           Text(
                             t.title,
                             maxLines: 1,
