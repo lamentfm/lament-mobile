@@ -98,6 +98,7 @@ class HomeTab extends StatelessWidget {
                                     style: AppTheme.body(9.5 * u, color: s.onSurface, weight: FontWeight.w600),
                                   ),
                                 ),
+                                SizedBox(width: 6 * u), // padding kanan = jarak cover-teks
                               ],
                             ),
                           ),
