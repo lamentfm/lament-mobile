@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -44,6 +45,19 @@ class NowPlaying extends ChangeNotifier {
   NowPlaying() {
     _attach();
     addListener(_syncMedia);
+    addListener(_saveLast);
+  }
+
+  /// Lagu terakhir + posisinya disimpan di HP: dibuka lagi = banner dan mini player melanjutkan lagu itu.
+  int _savedAt = 0;
+  void _saveLast() {
+    final t = track;
+    if (t == null) return;
+    _savedAt = DateTime.now().millisecondsSinceEpoch;
+    final ms = _loaded == t.id ? _p.position.inMilliseconds : (_startAt?.inMilliseconds ?? 0);
+    SharedPreferences.getInstance().then((p) => p
+      ..setString('lastTrack', t.id)
+      ..setInt('lastPos', ms));
   }
 
   // Kontrol musik di notifikasi, layar kunci, dan panel kontrol (MainActivity: MediaSession bawaan Android).
@@ -134,6 +148,8 @@ class NowPlaying extends ChangeNotifier {
       ..add(_p.positionStream.listen((d) {
         final ms = (_p.duration ?? Duration(seconds: track?.duration ?? 0)).inMilliseconds;
         if (ms > 0) progress.value = (d.inMilliseconds / ms).clamp(0.0, 1.0);
+        // Saat diputar: posisi ikut disimpan tiap 10 detik (app bisa ditutup paksa kapan saja).
+        if (playing && DateTime.now().millisecondsSinceEpoch - _savedAt > 10000) _saveLast();
       }))
       ..add(_p.playingStream.listen((v) {
         if (v == playing) return;
@@ -242,12 +258,37 @@ class NowPlaying extends ChangeNotifier {
       });
     }
     library = t;
-    if (tracks.isNotEmpty || t.isEmpty) return;
-    tracks = t;
-    notifyListeners();
-    // Jeda sebentar: biarkan daftar lagu dan cover dimuat dulu.
-    Timer(const Duration(seconds: 2), () => _prepare().catchError((_) {}));
+    if (tracks.isNotEmpty || t.isEmpty || _seeding) return;
+    _seeding = true;
+    SharedPreferences.getInstance().then((p) {
+      _seeding = false;
+      if (tracks.isNotEmpty) return; // sudah memutar sesuatu selagi menunggu
+      // Lagu terakhir dari sesi sebelumnya; baru install = lagu acak (tiap orang beda), langsung disimpan.
+      var i = t.indexWhere((x) => x.id == p.getString('lastTrack'));
+      final resume = i >= 0;
+      if (!resume) i = Random().nextInt(t.length);
+      tracks = t;
+      index = i;
+      final at = resume ? p.getInt('lastPos') ?? 0 : 0;
+      if (at > 0) {
+        _startAt = Duration(milliseconds: at);
+        final total = t[i].duration * 1000;
+        if (total > 0) progress.value = (at / total).clamp(0.0, 1.0);
+      }
+      notifyListeners();
+      // Jeda sebentar: biarkan daftar lagu dan cover dimuat dulu.
+      Timer(const Duration(seconds: 2), () async {
+        try {
+          final id = track?.id;
+          await _prepare();
+          final at = _startAt;
+          if (at != null && track?.id == id && !_p.playing) await _p.seek(at);
+        } catch (_) {}
+      });
+    });
   }
+
+  bool _seeding = false;
 
   /// [at]: mulai dari detik itu (kartu "Langsung ke reff").
   void play(List<Track> t, int i, {String source = 'Library', Duration? at}) {
@@ -260,6 +301,7 @@ class NowPlaying extends ChangeNotifier {
   }
 
   void seek(double p) {
+    _startAt = null; // posisi pilihan pengguna menggantikan posisi lanjutan
     progress.value = p.clamp(0, 1);
     final d = _p.duration ?? Duration(seconds: track?.duration ?? 0);
     if (_loaded == track?.id) _p.seek(d * progress.value).then((_) => _syncMedia());
@@ -280,6 +322,7 @@ class NowPlaying extends ChangeNotifier {
   }
 
   void next() {
+    _startAt = null;
     if (queue.isNotEmpty) {
       final t = queue.removeAt(0);
       tracks = [...tracks]..insert(index + 1, t);
@@ -296,6 +339,7 @@ class NowPlaying extends ChangeNotifier {
       return;
     }
     index--;
+    _startAt = null;
     notifyListeners();
     _start();
   }
