@@ -62,18 +62,19 @@ class _VinylPainter extends CustomPainter {
   bool shouldRepaint(_VinylPainter old) => old.label != label || old.u != u;
 }
 
-/// .spin: satu putaran 9 detik saat [on]; diam bila animasi dikurangi.
+/// .spin: satu putaran tiap [period] (bawaan 9 detik) saat [on]; diam bila animasi dikurangi.
 class Spin extends StatefulWidget {
-  const Spin({super.key, required this.on, required this.child});
+  const Spin({super.key, required this.on, required this.child, this.period = const Duration(seconds: 9)});
   final bool on;
   final Widget child;
+  final Duration period;
 
   @override
   State<Spin> createState() => _SpinState();
 }
 
 class _SpinState extends State<Spin> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 9));
+  late final _c = AnimationController(vsync: this, duration: widget.period);
 
   @override
   void didChangeDependencies() {
