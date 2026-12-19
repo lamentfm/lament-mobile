@@ -33,7 +33,33 @@ Color trackAccent(Track t) => kColors[kIndex(t.id)][0];
 
 /// Cache cover di HP. Bawaan cached_network_image cuma 200 file: 498 lagu x 3 ukuran langsung saling
 /// menggusur, jadi cover yang sudah pernah tampil diunduh ulang. Gambar ber-?v= tidak berubah isinya.
-final coverCache = CacheManager(Config('covers', maxNrOfCacheObjects: 3000, stalePeriod: const Duration(days: 365)));
+/// CDN mengirim max-age 4 jam, jadi tanpa [_Versioned] tiap cover dicek ulang ke server setelah 4 jam.
+final coverCache = CacheManager(Config('covers',
+    maxNrOfCacheObjects: 3000, stalePeriod: const Duration(days: 365), fileService: _Versioned()));
+
+/// URL cover memuat ?v=: isinya tidak pernah berubah, cover baru = URL baru. Jadi berlaku 1 tahun.
+class _Versioned extends HttpFileService {
+  @override
+  Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) async =>
+      _YearLong(await super.get(url, headers: headers));
+}
+
+class _YearLong implements FileServiceResponse {
+  _YearLong(this._r);
+  final FileServiceResponse _r;
+  @override
+  Stream<List<int>> get content => _r.content;
+  @override
+  int? get contentLength => _r.contentLength;
+  @override
+  int get statusCode => _r.statusCode;
+  @override
+  DateTime get validTill => DateTime.now().add(const Duration(days: 365));
+  @override
+  String? get eTag => _r.eTag;
+  @override
+  String get fileExtension => _r.fileExtension;
+}
 
 ImageProvider coverImage(String url) => CachedNetworkImageProvider(url, cacheManager: coverCache);
 
