@@ -97,7 +97,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               setState(() {});
               snack(context, 'Cache dihapus');
             }),
-            r('Versi', val('1.1.1'), () {}),
+            r('Versi', val('1.1.2'), () {}),
           ]),
         ),
       ]),
