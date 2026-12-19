@@ -54,7 +54,8 @@ class NowPlaying extends ChangeNotifier {
     final t = track;
     if (t == null) return;
     _savedAt = DateTime.now().millisecondsSinceEpoch;
-    final ms = _loaded == t.id ? _p.position.inMilliseconds : (_startAt?.inMilliseconds ?? 0);
+    // Posisi lanjutan yang belum di-seek menang: selama audio dimuat posisi pemutar masih 0.
+    final ms = _startAt?.inMilliseconds ?? (_loaded == t.id ? _p.position.inMilliseconds : 0);
     SharedPreferences.getInstance().then((p) => p
       ..setString('lastTrack', t.id)
       ..setInt('lastPos', ms));
@@ -203,8 +204,8 @@ class NowPlaying extends ChangeNotifier {
     try {
       await _prepare();
       final at = _startAt;
-      _startAt = null;
       if (at != null) await _p.seek(at);
+      _startAt = null;
       _p.play(); // tidak di-await: future-nya baru selesai saat lagu berhenti
       _count(t);
       _preloadTimer?.cancel();
@@ -233,7 +234,6 @@ class NowPlaying extends ChangeNotifier {
     }
   }
 
-  /// Isi sumber awal tanpa memutar. Lagu di mini player langsung disiapkan, jadi Play pertama instan.
   /// Pengaturan "Putar otomatis lagu serupa" (ThemeProvider mengisi nilai tersimpannya).
   bool autoplay = true;
 
@@ -275,16 +275,9 @@ class NowPlaying extends ChangeNotifier {
         final total = t[i].duration * 1000;
         if (total > 0) progress.value = (at / total).clamp(0.0, 1.0);
       }
+      // Audio tidak disiapkan di sini: tiap buka aplikasi = playlist + potongan HLS diunduh dari R2 walau
+      // tidak diputar. Play pertama memuatnya (_start), lalu seek ke _startAt.
       notifyListeners();
-      // Jeda sebentar: biarkan daftar lagu dan cover dimuat dulu.
-      Timer(const Duration(seconds: 2), () async {
-        try {
-          final id = track?.id;
-          await _prepare();
-          final at = _startAt;
-          if (at != null && track?.id == id && !_p.playing) await _p.seek(at);
-        } catch (_) {}
-      });
     });
   }
 
