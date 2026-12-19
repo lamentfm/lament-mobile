@@ -164,7 +164,7 @@ class _CariTabState extends State<CariTab> {
     final u = c.u;
     final s = c.cs;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 9 * u, vertical: 5 * u), // tipis: permintaan user, bukan 9/11 mockup
+      padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 10 * u), // lebih besar: permintaan user
       decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(10 * u)),
       foregroundDecoration: _active
           ? BoxDecoration(
@@ -184,11 +184,11 @@ class _CariTabState extends State<CariTab> {
               textInputAction: TextInputAction.search,
               cursorColor: s.primary,
               cursorWidth: 1,
-              cursorHeight: 12 * u,
-              style: AppTheme.body(11 * u, color: s.onSurface),
+              cursorHeight: 14 * u,
+              style: AppTheme.body(12.5 * u, color: s.onSurface),
               decoration: InputDecoration.collapsed(
                 hintText: 'Lagu, artis, atau sepotong lirik',
-                hintStyle: AppTheme.body(11 * u, color: s.secondary),
+                hintStyle: AppTheme.body(12.5 * u, color: s.secondary),
               ),
             ),
           ),
