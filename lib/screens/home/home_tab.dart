@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl, RefreshIndicatorMode;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -9,6 +10,7 @@ import '../../models/track.dart';
 import '../../widgets/cover.dart';
 import '../../widgets/track_sheet.dart';
 import '../../widgets/ui.dart';
+import '../../widgets/vinyl.dart';
 import '../settings_screen.dart';
 
 /// Benih acak sekali per app dibuka: pilihan cepat berganti tiap buka, tetap selama app terbuka.
@@ -49,101 +51,139 @@ class HomeTab extends StatelessWidget {
       children: [
         statusGap(context),
         Expanded(
-          child: RefreshIndicator(
-            onRefresh: onRefresh,
-            color: s.primary,
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                pad(
-                  context,
-                  Row(
-                    children: [
-                      Expanded(child: ttl(context, greeting())),
-                      GestureDetector(
-                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
-                        child: ic(context, LucideIcons.settings),
-                      ),
-                    ],
-                  ),
-                ),
-                pad(context, ListenableBuilder(listenable: nowPlaying, builder: (_, _) => _banner(context))),
-                pad(
-                  context,
-                  Wrap(
-                    spacing: 6 * u,
-                    runSpacing: 6 * u,
-                    children: [
-                      for (final t in quick)
+          // Tarik untuk segarkan: piringan (label = cover lagu terakhir) turun dan berputar ikut tarikan,
+          // lalu berputar sendiri selama memuat. Bukan lingkaran Material bawaan.
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            slivers: [
+              CupertinoSliverRefreshControl(
+                onRefresh: onRefresh,
+                refreshTriggerPullDistance: 44 * u,
+                refreshIndicatorExtent: 32 * u,
+                builder: _pull,
+              ),
+              SliverList.list(
+                children: [
+                  pad(
+                    context,
+                    Row(
+                      children: [
+                        Expanded(child: ttl(context, greeting())),
                         GestureDetector(
-                          onTap: () => nowPlaying.play(tracks, tracks.indexOf(t)),
-                          onLongPress: () => showTrackSheet(context, t),
-                          child: Container(
-                            width: 94 * u,
-                            height: 30 * u,
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: s.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(6 * u),
-                            ),
-                            child: Row(
-                              children: [
-                                Cover(track: t, size: 30 * u, radius: 0),
-                                SizedBox(width: 6 * u),
-                                Expanded(
-                                  child: Text(
-                                    t.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTheme.body(9.5 * u, color: s.onSurface, weight: FontWeight.w600),
+                          onTap: () =>
+                              Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                          child: ic(context, LucideIcons.settings),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pad(context, ListenableBuilder(listenable: nowPlaying, builder: (_, _) => _banner(context))),
+                  pad(
+                    context,
+                    Wrap(
+                      spacing: 6 * u,
+                      runSpacing: 6 * u,
+                      children: [
+                        for (final t in quick)
+                          GestureDetector(
+                            onTap: () => nowPlaying.play(tracks, tracks.indexOf(t)),
+                            onLongPress: () => showTrackSheet(context, t),
+                            child: Container(
+                              width: 94 * u,
+                              height: 30 * u,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(
+                                color: s.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(6 * u),
+                              ),
+                              child: Row(
+                                children: [
+                                  Cover(track: t, size: 30 * u, radius: 0),
+                                  SizedBox(width: 6 * u),
+                                  Expanded(
+                                    child: Text(
+                                      t.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTheme.body(9.5 * u, color: s.onSurface, weight: FontWeight.w600),
+                                    ),
                                   ),
+                                  SizedBox(width: 6 * u), // padding kanan = jarak cover-teks
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (trending.isNotEmpty) ...[
+                    pad(context, sub(context, 'Trending minggu ini', small: 'Lihat semua', onSmall: onSeeAll)),
+                    SizedBox(
+                      height: w + 3 * u + 9 * 1.3 * u + 12 * u + 2 * u, // +2: kelonggaran pembulatan tinggi teks
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.fromLTRB(14 * u, 6 * u, 14 * u, 6 * u),
+                        itemCount: trending.length,
+                        separatorBuilder: (_, _) => SizedBox(width: 8 * u),
+                        itemBuilder: (_, i) => GestureDetector(
+                          onTap: () => nowPlaying.play(trending, i, source: 'Trending'),
+                          onLongPress: () => showTrackSheet(context, trending[i]),
+                          child: SizedBox(
+                            width: w,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Cover(track: trending[i], size: w),
+                                SizedBox(height: 3 * u),
+                                Text(
+                                  trending[i].title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTheme.body(9 * u, color: s.onSurface, weight: FontWeight.w600),
                                 ),
-                                SizedBox(width: 6 * u), // padding kanan = jarak cover-teks
                               ],
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                if (trending.isNotEmpty) ...[
-                  pad(context, sub(context, 'Trending minggu ini', small: 'Lihat semua', onSmall: onSeeAll)),
-                  SizedBox(
-                    height: w + 3 * u + 9 * 1.3 * u + 12 * u + 2 * u, // +2: kelonggaran pembulatan tinggi teks
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.fromLTRB(14 * u, 6 * u, 14 * u, 6 * u),
-                      itemCount: trending.length,
-                      separatorBuilder: (_, _) => SizedBox(width: 8 * u),
-                      itemBuilder: (_, i) => GestureDetector(
-                        onTap: () => nowPlaying.play(trending, i, source: 'Trending'),
-                        onLongPress: () => showTrackSheet(context, trending[i]),
-                        child: SizedBox(
-                          width: w,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Cover(track: trending[i], size: w),
-                              SizedBox(height: 3 * u),
-                              Text(
-                                trending[i].title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTheme.body(9 * u, color: s.onSurface, weight: FontWeight.w600),
-                              ),
-                            ],
-                          ),
-                        ),
                       ),
                     ),
-                  ),
+                  ],
+                  SizedBox(height: 12 * u),
                 ],
-                SizedBox(height: 12 * u),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  /// Spiral hipnotis: melilit penuh saat tarikan mencapai batas, ikut berputar dengan jari,
+  /// lalu berputar sendiri selama memuat.
+  static Widget _pull(BuildContext context, RefreshIndicatorMode mode, double pulled, double trigger, double extent) {
+    final u = context.u;
+    final p = (pulled / trigger).clamp(0.0, 1.0);
+    return ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.bottomCenter,
+        minWidth: 0,
+        minHeight: 0,
+        maxHeight: double.infinity,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: 5 * u),
+          child: Opacity(
+            opacity: (pulled / extent).clamp(0.0, 1.0),
+            child: Spin(
+              on: mode == RefreshIndicatorMode.armed || mode == RefreshIndicatorMode.refresh,
+              period: const Duration(milliseconds: 1200),
+              child: Transform.rotate(
+                angle: p * pi,
+                child: CustomPaint(size: Size.square(22 * u), painter: _Hypno(p, context.cs.primary)),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -305,4 +345,36 @@ class _Slide extends GradientTransform {
   final double x;
   @override
   Matrix4 transform(Rect b, {TextDirection? textDirection}) => Matrix4.translationValues(b.width * x, 0, 0);
+}
+
+/// Spiral Archimedes 3 putaran dari tengah; [p] 0..1 = seberapa panjang lilitannya sudah tergambar.
+class _Hypno extends CustomPainter {
+  _Hypno(this.p, this.color);
+  final double p;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final w = size.width * .09;
+    final r = size.width / 2 - w / 2;
+    const full = 3 * 2 * pi;
+    final end = full * p.clamp(.08, 1.0);
+    final path = Path()..moveTo(c.dx, c.dy);
+    for (var a = .1; a <= end; a += .1) {
+      final o = c + Offset(cos(a), sin(a)) * (r * a / full);
+      path.lineTo(o.dx, o.dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Hypno old) => old.p != p || old.color != color;
 }
