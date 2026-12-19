@@ -310,6 +310,19 @@ class ApiService {
   bool get offline => offlineNote.value;
   set offline(bool v) => offlineNote.value = v;
 
+  /// Pesan maintenance dari admin (Settings > Lament API) atau null bila normal. Saat aktif, lament-api
+  /// menjawab 503 untuk semua permintaan, jadi app menampilkan layar maintenance, bukan daftar yang rusak.
+  final maintenance = ValueNotifier<String?>(null);
+
+  Future<void> checkMaintenance() async {
+    try {
+      final r = await http.get(Uri.parse('$_baseUrl/maintenance')).timeout(const Duration(seconds: 10));
+      final d = json.decode(r.body);
+      final msg = (d['description'] as String? ?? '').trim();
+      maintenance.value = d['lament_api'] == true ? (msg.isEmpty ? 'Lament sedang dalam perbaikan.' : msg) : null;
+    } catch (_) {} // tidak terjangkau: banner offline yang menangani
+  }
+
   Future<String?> getArtistImageUrl(String id) async {
     try {
       final url = '$_baseUrl/artists/${Uri.encodeComponent(id)}';
