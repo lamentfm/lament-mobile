@@ -23,7 +23,7 @@ class Vinyl extends StatelessWidget {
       alignment: Alignment.center,
       children: [
         disc,
-        Cover(track: track!, size: size * .36, round: true),
+        Cover(track: track!, size: size * .36, round: true, thumb: size * .36 <= 40), // kecil (Jelajahi): small; player: biasa
         Container(
           width: size * .06,
           height: size * .06,
