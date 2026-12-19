@@ -76,6 +76,7 @@ class _MainWrapperState extends State<MainWrapper> with SingleTickerProviderStat
         _loading = false;
       });
     }
+    ApiService().checkMaintenance();
     final tracks = await ApiService().getTracks(force: force); // gagal -> daftar tersimpan -> data contoh mockup
     if (!mounted) return;
     nowPlaying.seed(tracks);
@@ -121,6 +122,7 @@ class _MainWrapperState extends State<MainWrapper> with SingleTickerProviderStat
               _pillNav(context),
             ]),
             _panel(context),
+            _maintenance(context),
           ]),
         ),
       ),
@@ -158,6 +160,40 @@ class _MainWrapperState extends State<MainWrapper> with SingleTickerProviderStat
       },
     );
   }
+
+  /// Layar penuh saat lament-api maintenance (dicek tiap app dibuka dan tiap Coba lagi).
+  Widget _maintenance(BuildContext context) => ValueListenableBuilder(
+    valueListenable: ApiService().maintenance,
+    builder: (_, msg, _) {
+      if (msg == null) return const SizedBox.shrink();
+      final u = context.u;
+      final s = context.cs;
+      return Positioned.fill(
+        child: ColoredBox(
+          color: s.surface,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 32 * u),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              ic(context, LucideIcons.wrench, color: s.secondary, size: 28),
+              SizedBox(height: 14 * u),
+              Text('Sedang maintenance', style: AppTheme.ttl(18 * u, color: s.onSurface)),
+              SizedBox(height: 6 * u),
+              Text(msg, textAlign: TextAlign.center, style: AppTheme.body(11 * u, color: s.secondary)),
+              SizedBox(height: 18 * u),
+              GestureDetector(
+                onTap: () => _fetchTracks(force: true),
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 16 * u, vertical: 8 * u),
+                  decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(99)),
+                  child: Text('Coba lagi', style: AppTheme.body(11 * u, color: s.primary, weight: FontWeight.w600)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+    },
+  );
 
   /// .pillnav: margin 0 auto 14, padding 5, jarak 4, latar s2; tab aktif berlatar tinta + label, lainnya ikon saja.
   /// kondisi.html "offline": banner kecil, bukan layar error; data tersimpan tetap tampil. Di atas mini player
