@@ -22,13 +22,15 @@ void setSaveData(bool v) => saveData = v;
 
 const _cdnHeaders = {'Referer': '$webUrl/'};
 
-/// Mulai bunyi setelah 0,4 dtk audio terunduh (bawaan ExoPlayer 2,5 dtk); simpan 20-40 dtk ke depan.
+/// Mulai bunyi setelah 1 dtk audio terunduh (bawaan ExoPlayer 2,5 dtk; 1 dtk = ~20 KB, nyaris tak terasa).
+/// Setelah tersendat tunggu 4 dtk (bawaan 5): di sinyal naik-turun tidak putus-sambung tiap 1,5 dtk.
+/// Simpan 20-40 dtk ke depan.
 const _load = AudioLoadConfiguration(
   androidLoadControl: AndroidLoadControl(
     minBufferDuration: Duration(seconds: 20),
     maxBufferDuration: Duration(seconds: 40),
-    bufferForPlaybackDuration: Duration(milliseconds: 400),
-    bufferForPlaybackAfterRebufferDuration: Duration(milliseconds: 1500),
+    bufferForPlaybackDuration: Duration(seconds: 1),
+    bufferForPlaybackAfterRebufferDuration: Duration(seconds: 4),
   ),
 );
 
@@ -116,6 +118,29 @@ class NowPlaying extends ChangeNotifier {
   final _subs = <StreamSubscription>[];
   Timer? _preloadTimer;
 
+  /// Jaringan putus di tengah lagu: ExoPlayer menyerah setelah beberapa detik dan player jadi idle.
+  /// Muat ulang dari detik terakhir dengan jeda 2, 4, 8, 16, lalu tiap 20 dtk (~2,5 menit), baru tampilkan error.
+  static const _maxRetries = 10;
+  int _retries = 0;
+  Timer? _retryTimer;
+  DateTime _failedAt = DateTime(0);
+
+  void _retryLater(Object e) {
+    final t = track;
+    if (t == null) return;
+    // Satu kegagalan muat dilaporkan dua kali (errorStream dan setAudioSource): hitung sekali.
+    final now = DateTime.now();
+    if (now.difference(_failedAt) < const Duration(seconds: 1)) return;
+    _failedAt = now;
+    debugPrint('Audio terputus (${t.title}), coba lagi ke-${_retries + 1}: $e');
+    if (_p.position > Duration.zero) _startAt = _p.position;
+    _loaded = null; // Play/coba lagi berikutnya memuat ulang, bukan play() ke player yang mati
+    _retryTimer?.cancel();
+    _retryTimer = Timer(Duration(seconds: min(2 << _retries++, 20)), () {
+      if (track?.id == t.id && _retries > 0) _start();
+    });
+  }
+
   List<Track> library = []; // semua lagu dari API (atau data contoh)
   List<Track> tracks = []; // sumber yang sedang diputar (Library / album / hasil cari)
   String source = 'Library';
@@ -157,7 +182,15 @@ class NowPlaying extends ChangeNotifier {
         playing = v;
         notifyListeners();
       }))
+      ..add(_p.errorStream.listen((e) {
+        if (_retries < _maxRetries) {
+          _retryLater(e);
+        } else {
+          _loaded = null; // jatah coba ulang habis: Play manual tetap memuat ulang
+        }
+      }))
       ..add(_p.processingStateStream.listen((s) {
+        if (s == ProcessingState.ready) _retries = 0;
         if (s != ProcessingState.completed) return;
         if (repeat) {
           _p.seek(Duration.zero);
@@ -177,7 +210,9 @@ class NowPlaying extends ChangeNotifier {
     final t = track;
     if (t == null || t.audioUrl.isEmpty || _loaded == t.id) return;
     _loaded = t.id;
-    progress.value = 0;
+    // Dimuat ulang setelah jaringan putus: bar tetap di detik terakhir, bukan lompat ke 0:00.
+    final at = _startAt;
+    progress.value = at != null && t.duration > 0 ? (at.inMilliseconds / (t.duration * 1000)).clamp(0.0, 1.0) : 0;
     if (_nextId == t.id) {
       final old = _p;
       _p = _n;
@@ -213,6 +248,8 @@ class NowPlaying extends ChangeNotifier {
     } on PlayerInterruptedException {
       // lagu diganti sebelum selesai dimuat: biarkan pemuatan yang baru
     } catch (e) {
+      if (_retries > 0 && _retries < _maxRetries) return _retryLater(e); // masih dalam masa coba ulang: jangan tampilkan error
+      _retries = 0;
       debugPrint('Audio gagal dimuat (${t.title}): $e');
       loadError.value = null; // pesan sama berturut-turut tetap memicu listener
       loadError.value = e is PlayerException ? '${e.code} ${e.message ?? ''}'.trim() : '$e';
@@ -307,7 +344,10 @@ class NowPlaying extends ChangeNotifier {
   }
 
   void toggle() {
-    if (_p.playing) {
+    // Setelah error player idle walau playing masih true: Play harus memuat ulang, bukan menjeda.
+    if (_p.playing && _p.processingState != ProcessingState.idle) {
+      _retryTimer?.cancel();
+      _retries = 0;
       _p.pause();
     } else {
       _start();
