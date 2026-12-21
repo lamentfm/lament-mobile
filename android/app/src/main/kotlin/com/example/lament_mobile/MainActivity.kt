@@ -14,6 +14,8 @@ import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -48,6 +50,14 @@ class MainActivity : FlutterActivity() {
             @Suppress("UNCHECKED_CAST")
             update(call.arguments as Map<String, Any?>)
             result.success(null)
+        }
+        // Jaringan tersambung lagi: kabari player supaya lagu yang putus langsung dicoba, tanpa menunggu jadwal.
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(online)
+    }
+
+    private val online = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            runOnUiThread { media.invokeMethod("online", null) }
         }
     }
 
@@ -131,9 +141,21 @@ class MainActivity : FlutterActivity() {
             .setStyle(Notification.MediaStyle().setMediaSession(s.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
         notifications.notify(NOTIFICATION, n)
+        // Selama main: foreground service + kunci CPU/WiFi, supaya tidak dibekukan saat layar mati.
+        PlaybackService.update(this, n, playing)
+        if (playing && Build.VERSION.SDK_INT >= 33 && !askedNotif &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            askedNotif = true // sekali per buka app: kontrol musik di notifikasi butuh izin ini
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 0)
+        }
     }
 
+    private var askedNotif = false
+
     override fun onDestroy() {
+        PlaybackService.stop(this)
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(online)
         session?.let {
             notifications.cancel(NOTIFICATION)
             unregisterReceiver(buttons)
@@ -145,6 +167,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val CHANNEL = "playback"
-        const val NOTIFICATION = 1
+        const val NOTIFICATION = PlaybackService.ID
     }
 }
