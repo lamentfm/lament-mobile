@@ -57,7 +57,7 @@ class NowPlaying extends ChangeNotifier {
     if (t == null) return;
     _savedAt = DateTime.now().millisecondsSinceEpoch;
     // Posisi lanjutan yang belum di-seek menang: selama audio dimuat posisi pemutar masih 0.
-    final ms = _startAt?.inMilliseconds ?? (_loaded == t.id ? _p.position.inMilliseconds : 0);
+    final ms = (_startAt ?? (_lastPosId == t.id ? _lastPos : Duration.zero)).inMilliseconds;
     SharedPreferences.getInstance().then((p) => p
       ..setString('lastTrack', t.id)
       ..setInt('lastPos', ms));
@@ -86,6 +86,12 @@ class NowPlaying extends ChangeNotifier {
             prev();
           case 'seek':
             seekTo(Duration(milliseconds: c.arguments as int));
+          case 'online':
+            // Jaringan kembali: coba sekarang, bukan menunggu sisa jeda coba-ulang (sampai 20 dtk).
+            if (_want && _retryTimer?.isActive == true) {
+              _retryTimer!.cancel();
+              _start();
+            }
         }
       });
     }
@@ -107,7 +113,8 @@ class NowPlaying extends ChangeNotifier {
       'art': _art,
       'duration': (_p.duration ?? Duration(seconds: t.duration)).inMilliseconds,
       'position': position.inMilliseconds,
-      'playing': playing,
+      // Selama dicoba ulang tetap "main": foreground service dan kunci CPU/WiFi tidak dilepas.
+      'playing': playing || _want,
     }).catchError((_) => null); // iOS/tes: belum ada pasangan native
   }
 
@@ -118,27 +125,68 @@ class NowPlaying extends ChangeNotifier {
   final _subs = <StreamSubscription>[];
   Timer? _preloadTimer;
 
-  /// Jaringan putus di tengah lagu: ExoPlayer menyerah setelah beberapa detik dan player jadi idle.
-  /// Muat ulang dari detik terakhir dengan jeda 2, 4, 8, 16, lalu tiap 20 dtk (~2,5 menit), baru tampilkan error.
-  static const _maxRetries = 10;
+  /// Pengguna ingin lagu berbunyi (Play ditekan, belum Jeda). Selama ini benar, putus/macet terus dicoba ulang.
+  bool _want = false;
+
+  /// Detik terakhir yang benar-benar terputar dari lagu [_lastPosId]. Dipakai saat memuat ulang dan disimpan
+  /// ke HP, jadi lagu lanjut dari situ, bukan dari 0:00, apa pun yang terjadi pada player.
+  Duration _lastPos = Duration.zero;
+  String? _lastPosId;
+
+  /// Jaringan putus atau macet di tengah lagu: muat ulang dari detik terakhir dengan jeda 2, 4, 8, 16,
+  /// lalu tiap 20 dtk, tanpa batas selama pengguna belum menekan Jeda.
   int _retries = 0;
   Timer? _retryTimer;
+  Timer? _stallTimer;
   DateTime _failedAt = DateTime(0);
 
   void _retryLater(Object e) {
     final t = track;
-    if (t == null) return;
+    if (t == null || !_want) return;
     // Satu kegagalan muat dilaporkan dua kali (errorStream dan setAudioSource): hitung sekali.
     final now = DateTime.now();
     if (now.difference(_failedAt) < const Duration(seconds: 1)) return;
     _failedAt = now;
     debugPrint('Audio terputus (${t.title}), coba lagi ke-${_retries + 1}: $e');
-    if (_p.position > Duration.zero) _startAt = _p.position;
-    _loaded = null; // Play/coba lagi berikutnya memuat ulang, bukan play() ke player yang mati
+    _loaded = null; // coba lagi = muat ulang, bukan play() ke player yang mati
+    _stallTimer?.cancel();
     _retryTimer?.cancel();
-    _retryTimer = Timer(Duration(seconds: min(2 << _retries++, 20)), () {
-      if (track?.id == t.id && _retries > 0) _start();
+    _retryTimer = Timer(Duration(seconds: min(2 << min(_retries++, 4), 20)), () {
+      if (track?.id == t.id && _want) _start();
     });
+  }
+
+  /// Menunggu data lebih dari 15 dtk tanpa error (koneksi menggantung): anggap putus dan muat ulang.
+  /// Tersendat biasa di sinyal lemah selesai dalam beberapa detik (lihat _load).
+  void _watchStall() {
+    _stallTimer?.cancel();
+    _stallTimer = Timer(const Duration(seconds: 15), () {
+      if (_want && _p.processingState == ProcessingState.buffering) _retryLater('macet 15 dtk tanpa data');
+    });
+  }
+
+  void _queueRandom() {
+    final pool = [
+      for (final x in library)
+        if (x.id != track?.id && x.audioUrl.isNotEmpty) x,
+    ]..shuffle();
+    if (pool.isEmpty) return _stopAtEnd();
+    queue.addAll(pool.take(10));
+    next();
+  }
+
+  /// Berhenti di akhir dan kembali ke 0:00: Play berikutnya mengulang lagu, bukan diam di ujung.
+  void _stopAtEnd() {
+    _pause();
+    _p.seek(Duration.zero);
+  }
+
+  void _pause() {
+    _want = false;
+    _retryTimer?.cancel();
+    _stallTimer?.cancel();
+    _retries = 0;
+    _p.pause();
   }
 
   List<Track> library = []; // semua lagu dari API (atau data contoh)
@@ -157,7 +205,9 @@ class NowPlaying extends ChangeNotifier {
   /// beberapa kali per detik, bukan seluruh layar.
   final progress = ValueNotifier<double>(0);
   double get pos => progress.value;
-  Duration get position => _loaded == track?.id ? _p.position : Duration.zero;
+  Duration get position => _loaded == track?.id && _p.processingState != ProcessingState.idle
+      ? _p.position
+      : (_lastPosId == track?.id ? _lastPos : Duration.zero);
 
   Track? get track => tracks.isEmpty ? null : tracks[index];
 
@@ -169,9 +219,16 @@ class NowPlaying extends ChangeNotifier {
     for (final s in _subs) {
       s.cancel();
     }
+    _stallTimer?.cancel();
     _subs
       ..clear()
       ..add(_p.positionStream.listen((d) {
+        final st = _p.processingState;
+        if (_loaded != null && _loaded == track?.id && d > Duration.zero &&
+            st != ProcessingState.idle && st != ProcessingState.loading) {
+          _lastPos = d;
+          _lastPosId = _loaded;
+        }
         final ms = (_p.duration ?? Duration(seconds: track?.duration ?? 0)).inMilliseconds;
         if (ms > 0) progress.value = (d.inMilliseconds / ms).clamp(0.0, 1.0);
         // Saat diputar: posisi ikut disimpan tiap 10 detik (app bisa ditutup paksa kapan saja).
@@ -182,15 +239,13 @@ class NowPlaying extends ChangeNotifier {
         playing = v;
         notifyListeners();
       }))
-      ..add(_p.errorStream.listen((e) {
-        if (_retries < _maxRetries) {
-          _retryLater(e);
-        } else {
-          _loaded = null; // jatah coba ulang habis: Play manual tetap memuat ulang
-        }
-      }))
+      ..add(_p.errorStream.listen(_retryLater))
       ..add(_p.processingStateStream.listen((s) {
-        if (s == ProcessingState.ready) _retries = 0;
+        if (s == ProcessingState.ready) {
+          _retries = 0;
+          _stallTimer?.cancel();
+        }
+        if (s == ProcessingState.buffering && _want) _watchStall();
         if (s != ProcessingState.completed) return;
         if (repeat) {
           _p.seek(Duration.zero);
@@ -198,20 +253,21 @@ class NowPlaying extends ChangeNotifier {
           next();
         } else if (autoplay && track != null) {
           // Pengaturan "Putar otomatis lagu serupa": daftar habis -> lagu mirip dari API, lalu lanjut.
-          queueSimilar(track!).then((n) => n > 0 ? next() : _p.pause());
+          // API gagal/kosong -> lagu acak dari katalog: musik tidak berhenti di ujung lagu.
+          queueSimilar(track!).then((n) => n > 0 ? next() : _queueRandom());
         } else {
-          _p.pause();
+          _stopAtEnd();
         }
       }));
   }
 
-  /// Muat lagu sekarang (bila belum) ke _p. Lagu yang sudah disiapkan di _n tinggal ditukar.
-  Future<void> _prepare() async {
+  /// Muat lagu sekarang (bila belum) ke _p, langsung di detik [at]. Lagu yang sudah disiapkan di _n
+  /// tinggal ditukar. true = sudah dimuat di [at] (tidak perlu seek lagi).
+  Future<bool> _prepare(Duration? at) async {
     final t = track;
-    if (t == null || t.audioUrl.isEmpty || _loaded == t.id) return;
+    if (t == null || t.audioUrl.isEmpty || _loaded == t.id) return false;
     _loaded = t.id;
     // Dimuat ulang setelah jaringan putus: bar tetap di detik terakhir, bukan lompat ke 0:00.
-    final at = _startAt;
     progress.value = at != null && t.duration > 0 ? (at.inMilliseconds / (t.duration * 1000)).clamp(0.0, 1.0) : 0;
     if (_nextId == t.id) {
       final old = _p;
@@ -220,10 +276,12 @@ class NowPlaying extends ChangeNotifier {
       _nextId = null;
       _attach();
       old.stop();
-      return;
+      return false;
     }
     try {
-      await _p.setAudioSource(_source(t));
+      // Langsung mulai di detik itu: tidak ada jeda di 0:00 yang bisa terputar bila seek terlambat/gagal.
+      await _p.setAudioSource(_source(t), initialPosition: at);
+      return true;
     } on PlayerInterruptedException {
       rethrow; // diganti lagu lain; _loaded sudah milik lagu itu
     } catch (_) {
@@ -236,10 +294,14 @@ class NowPlaying extends ChangeNotifier {
   Future<void> _start() async {
     final t = track;
     if (t == null || t.audioUrl.isEmpty) return; // data contoh tanpa audio
+    _want = true;
+    _retryTimer?.cancel();
+    if (_loaded == t.id && _p.processingState == ProcessingState.idle) _loaded = null; // player mati: muat ulang
     try {
-      await _prepare();
-      final at = _startAt;
-      if (at != null) await _p.seek(at);
+      if (_loaded == t.id && _p.processingState == ProcessingState.completed) await _p.seek(Duration.zero); // sudah habis: ulang
+      // Lanjut dari detik terakhir bila lagu ini perlu dimuat ulang (putus, app dibuka lagi).
+      final at = _startAt ?? (_loaded != t.id && _lastPosId == t.id && _lastPos > Duration.zero ? _lastPos : null);
+      if (!await _prepare(at) && at != null) await _p.seek(at);
       _startAt = null;
       _p.play(); // tidak di-await: future-nya baru selesai saat lagu berhenti
       _count(t);
@@ -248,14 +310,14 @@ class NowPlaying extends ChangeNotifier {
     } on PlayerInterruptedException {
       // lagu diganti sebelum selesai dimuat: biarkan pemuatan yang baru
     } catch (e) {
-      if (_retries > 0 && _retries < _maxRetries) return _retryLater(e); // masih dalam masa coba ulang: jangan tampilkan error
-      _retries = 0;
-      debugPrint('Audio gagal dimuat (${t.title}): $e');
-      loadError.value = null; // pesan sama berturut-turut tetap memicu listener
-      loadError.value = e is PlayerException ? '${e.code} ${e.message ?? ''}'.trim() : '$e';
+      // Pesan hanya sekali di kegagalan pertama; setelah itu terus dicoba diam-diam sampai berhasil atau Jeda.
+      if (_retries == 0) {
+        debugPrint('Audio gagal dimuat (${t.title}): $e');
+        loadError.value = null; // pesan sama berturut-turut tetap memicu listener
+        loadError.value = e is PlayerException ? '${e.code} ${e.message ?? ''}'.trim() : '$e';
+      }
       _loaded = null;
-      playing = false;
-      notifyListeners();
+      _retryLater(e);
     }
   }
 
@@ -323,6 +385,7 @@ class NowPlaying extends ChangeNotifier {
   /// [at]: mulai dari detik itu (kartu "Langsung ke reff").
   void play(List<Track> t, int i, {String source = 'Library', Duration? at}) {
     _startAt = at;
+    _lastPosId = null;
     tracks = t;
     this.source = source;
     index = i;
@@ -334,7 +397,11 @@ class NowPlaying extends ChangeNotifier {
     _startAt = null; // posisi pilihan pengguna menggantikan posisi lanjutan
     progress.value = p.clamp(0, 1);
     final d = _p.duration ?? Duration(seconds: track?.duration ?? 0);
-    if (_loaded == track?.id) _p.seek(d * progress.value).then((_) => _syncMedia());
+    if (_loaded == track?.id && _p.processingState != ProcessingState.idle) {
+      _p.seek(d * progress.value).then((_) => _syncMedia());
+    } else {
+      _startAt = d * progress.value; // belum/tidak termuat: Play berikutnya mulai di sini
+    }
   }
 
   /// Lompat ke waktu tertentu (tap baris lirik).
@@ -344,11 +411,9 @@ class NowPlaying extends ChangeNotifier {
   }
 
   void toggle() {
-    // Setelah error player idle walau playing masih true: Play harus memuat ulang, bukan menjeda.
-    if (_p.playing && _p.processingState != ProcessingState.idle) {
-      _retryTimer?.cancel();
-      _retries = 0;
-      _p.pause();
+    // Sedang dicoba ulang (player idle setelah error): Play = coba sekarang juga, bukan menjeda.
+    if (_want && _p.playing && _p.processingState != ProcessingState.idle) {
+      _pause();
     } else {
       _start();
     }
@@ -356,6 +421,7 @@ class NowPlaying extends ChangeNotifier {
 
   void next() {
     _startAt = null;
+    _lastPosId = null;
     if (queue.isNotEmpty) {
       final t = queue.removeAt(0);
       tracks = [...tracks]..insert(index + 1, t);
@@ -373,6 +439,7 @@ class NowPlaying extends ChangeNotifier {
     }
     index--;
     _startAt = null;
+    _lastPosId = null;
     notifyListeners();
     _start();
   }
