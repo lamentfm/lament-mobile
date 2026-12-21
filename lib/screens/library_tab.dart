@@ -146,7 +146,7 @@ class _LibraryTabState extends State<LibraryTab> {
                 ),
                 const Spacer(),
                 GestureDetector(
-                  onTap: () => nowPlaying.play([...list]..shuffle(), 0),
+                  onTap: () => nowPlaying.play(spreadShuffle(list), 0),
                   child: ic(c, LucideIcons.shuffle, color: s.secondary),
                 ),
                 SizedBox(width: 10 * u),
