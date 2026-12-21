@@ -166,10 +166,10 @@ class NowPlaying extends ChangeNotifier {
   }
 
   void _queueRandom() {
-    final pool = [
+    final pool = spreadShuffle([
       for (final x in library)
         if (x.id != track?.id && x.audioUrl.isNotEmpty) x,
-    ]..shuffle();
+    ]);
     if (pool.isEmpty) return _stopAtEnd();
     queue.addAll(pool.take(10));
     next();
@@ -389,6 +389,7 @@ class NowPlaying extends ChangeNotifier {
     tracks = t;
     this.source = source;
     index = i;
+    if (shuffle) _shuffleRest();
     notifyListeners();
     _start();
   }
@@ -419,9 +420,22 @@ class NowPlaying extends ChangeNotifier {
     }
   }
 
+  bool _fetchingNext = false;
+
   void next() {
     _startAt = null;
     _lastPosId = null;
+    if (queue.isEmpty && index + 1 >= tracks.length && track != null) {
+      // Ujung daftar: Next = lagu serupa (gagal/kosong: acak), sama seperti saat lagu habis.
+      // Dulu di sini Next hanya mengulang lagu yang sama.
+      if (_fetchingNext) return;
+      _fetchingNext = true;
+      queueSimilar(track!).then((n) {
+        _fetchingNext = false;
+        n > 0 ? next() : _queueRandom();
+      });
+      return;
+    }
     if (queue.isNotEmpty) {
       final t = queue.removeAt(0);
       tracks = [...tracks]..insert(index + 1, t);
@@ -462,8 +476,26 @@ class NowPlaying extends ChangeNotifier {
   /// Setelah antrian diubah langsung (geser urutan).
   void changed() => notifyListeners();
 
+  List<Track>? _order; // urutan asli sumber selama acak aktif, dipulihkan saat acak dimatikan
+
+  /// Acak lagu sesudah yang sekarang; yang sudah diputar dan yang sedang diputar tetap di tempatnya.
+  void _shuffleRest() {
+    _order = tracks;
+    tracks = [...tracks.take(index + 1), ...spreadShuffle(tracks.skip(index + 1))];
+  }
+
   void toggleShuffle() {
     shuffle = !shuffle;
+    if (shuffle) {
+      _shuffleRest();
+    } else if (_order != null) {
+      final i = _order!.indexWhere((x) => x.id == track?.id);
+      if (i >= 0) {
+        tracks = _order!;
+        index = i;
+      }
+      _order = null;
+    }
     notifyListeners();
   }
 
@@ -474,6 +506,45 @@ class NowPlaying extends ChangeNotifier {
 }
 
 final nowPlaying = NowPlaying();
+
+/// Acak ala Spotify: lagu tiap artis disebar merata dengan titik awal acak, lalu digabung.
+/// Acak murni bisa menumpuk satu artis berturut-turut; ini tidak, kecuali satu artis lebih dari separuh daftar.
+List<Track> spreadShuffle(Iterable<Track> l, [Random? r]) {
+  r ??= Random();
+  String artist(Track t) => t.artists.isEmpty ? t.id : t.artists.first.name;
+  final by = <String, List<Track>>{};
+  for (final t in l) {
+    (by[artist(t)] ??= []).add(t);
+  }
+  final at = <(double, Track)>[];
+  for (final g in by.values) {
+    g.shuffle(r);
+    final step = 1 / g.length, start = r.nextDouble() * step;
+    for (var i = 0; i < g.length; i++) {
+      at.add((start + i * step + (r.nextDouble() - .5) * step * .2, g[i]));
+    }
+  }
+  at.sort((a, b) => a.$1.compareTo(b.$1));
+  final out = [for (final x in at) x.$2];
+  // Sebaran saja masih bisa menempelkan dua lagu satu artis: majukan lagu artis lain terdekat ke sela itu.
+  for (var i = 1; i < out.length; i++) {
+    if (artist(out[i]) != artist(out[i - 1])) continue;
+    final a = artist(out[i]);
+    final j = out.indexWhere((x) => artist(x) != a, i + 1);
+    if (j >= 0) {
+      out.insert(i, out.removeAt(j));
+      continue;
+    }
+    // Di belakang tinggal artis ini: pindahkan lagu ini ke sela depan yang kiri-kanannya artis lain.
+    var k = 0;
+    while (k < i && (artist(out[k]) == a || (k > 0 && artist(out[k - 1]) == a))) {
+      k++;
+    }
+    if (k == i) break; // tidak ada sela: satu artis lebih dari separuh daftar
+    out.insert(k, out.removeAt(i));
+  }
+  return out;
+}
 
 /// Bagian yang mengikuti posisi lagu (seek bar, waktu, sisa).
 Widget atPos(Widget Function(double p) build) =>
