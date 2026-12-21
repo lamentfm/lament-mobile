@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
@@ -255,10 +256,11 @@ class ApiService {
   }
 
   /// /tracks/:id/recommendations: id lagu yang mirip (genre, artis, album, popularitas).
-  Future<List<String>> recommendIds(String id) async {
+  Future<List<String>> recommendIds(String id, {Iterable<String> exclude = const []}) async {
     try {
+      final ex = exclude.isEmpty ? '' : '&exclude=${exclude.join(',')}';
       final r = await http
-          .get(Uri.parse('$_baseUrl/tracks/$id/recommendations?limit=20'), headers: _headers)
+          .get(Uri.parse('$_baseUrl/tracks/$id/recommendations?limit=20$ex'), headers: _headers)
           .timeout(const Duration(seconds: 10));
       offline = false;
       if (r.statusCode != 200) return const [];
@@ -359,15 +361,18 @@ String? artistPhoto(String artist, int px) {
 /// Pengganti tombol suka (Lament tanpa akun): lagu yang mirip [t] masuk ke akhir antrian.
 /// Hanya lagu yang ada di Library dan belum diputar/diantrikan. Hasil: jumlah yang ditambahkan.
 Future<int> queueSimilar(Track t) async {
-  final ids = await ApiService().recommendIds(t.id);
-  final byId = {for (final x in nowPlaying.library) x.id: x};
-  final skip = {t.id, nowPlaying.track?.id, for (final q in nowPlaying.queue) q.id};
+  // Yang sudah diputar (40 terakhir) dan yang sudah diantrikan tidak direkomendasikan lagi.
+  final np = nowPlaying;
+  final played = np.tracks.take(np.index + 1).map((x) => x.id).toList();
+  final skip = {t.id, ...played.skip(max(0, played.length - 40)), for (final q in np.queue) q.id};
+  final ids = await ApiService().recommendIds(t.id, exclude: skip);
+  final byId = {for (final x in np.library) x.id: x};
   final add = [
     for (final id in ids)
       if (!skip.contains(id) && byId[id] != null) byId[id]!,
   ];
   if (add.isEmpty) return 0;
-  nowPlaying.queue.addAll(add);
+  nowPlaying.queue.addAll(spreadShuffle(add));
   nowPlaying.changed();
   return add.length;
 }
