@@ -112,6 +112,12 @@ class ApiService {
         p.setInt(_checkedKey, now);
         return _parseAsync(saved);
       }
+      // Katalog berubah (lagu baru/diubah, atau lirik disinkron ulang lalu Purge Cache): lirik tersimpan dibuang
+      // dan diunduh lagi saat lagunya diputar. Dulu disimpan selamanya, jadi perbaikan lirik tidak sampai ke HP.
+      _lyrics.clear();
+      final a = SharedPreferencesAsync();
+      final old = (await a.getKeys()).where((k) => k.startsWith('lyr2_') || k.startsWith('lyr3_')).toSet();
+      if (old.isNotEmpty) await a.clear(allowList: old);
     }
     try {
       // Semua lagu, 100 per halaman (batas API). sort=newest = urutan polos, jadi offset tidak melompat
@@ -274,11 +280,11 @@ class ApiService {
   /// Lirik dari backend. Proxy web: /lyrics/:id, lament-api langsung: /tracks/:id/lyrics.
   /// Baris lirik + waktu mulainya (ms, -1 bila lirik tidak tersinkron).
   Future<List<Lyric>?> getLyrics(String id) async {
-    // Lirik tidak berubah: sekali diunduh, disimpan di HP selamanya. SharedPreferencesAsync membaca per
+    // Sekali diunduh, disimpan di HP sampai versi katalog berubah (getTracks). SharedPreferencesAsync membaca per
     // kunci, jadi lirik ratusan lagu tidak ikut dimuat ke memori setiap app dibuka.
-    // Disimpan sebagai "ms<TAB>teks" per baris (lyr2_: versi lama tanpa waktu diabaikan).
+    // Disimpan sebagai "ms<TAB>teks" per baris. lyr3_: lirik lyr2_ dari v1.1.6 ke bawah bisa bertiming lama, tidak dipakai.
     final p = SharedPreferencesAsync();
-    final kept = await p.getStringList('lyr2_$id');
+    final kept = await p.getStringList('lyr3_$id');
     if (kept != null) {
       return [
         for (final k in kept) (t: int.parse(k.substring(0, k.indexOf('\t'))), text: k.substring(k.indexOf('\t') + 1)),
@@ -295,7 +301,7 @@ class ApiService {
           for (final l in (d['lines'] as List? ?? const []))
             (t: synced ? ((l as Map)['t'] as num?)?.toInt() ?? -1 : -1, text: (l as Map)['text']?.toString() ?? ''),
         ];
-        if (lines.isNotEmpty) p.setStringList('lyr2_$id', [for (final l in lines) '${l.t}\t${l.text}']);
+        if (lines.isNotEmpty) p.setStringList('lyr3_$id', [for (final l in lines) '${l.t}\t${l.text}']);
         return lines;
       }
       if (r.statusCode == 404) return const [];
