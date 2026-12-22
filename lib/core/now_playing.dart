@@ -143,6 +143,9 @@ class NowPlaying extends ChangeNotifier {
   void _retryLater(Object e) {
     final t = track;
     if (t == null || !_want) return;
+    // Pemuatan lagu sebelumnya dibatalkan karena Next/Prev cepat ("Connection aborted"), bukan jaringan putus.
+    // Dulu dicoba ulang: 2 dtk kemudian lagu tujuan dimuat ulang dan intronya terputar dua kali.
+    if (e is PlayerException && e.code == 10000000) return;
     // Satu kegagalan muat dilaporkan dua kali (errorStream dan setAudioSource): hitung sekali.
     final now = DateTime.now();
     if (now.difference(_failedAt) < const Duration(seconds: 1)) return;
