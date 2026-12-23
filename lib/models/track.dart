@@ -9,6 +9,8 @@ class Track {
   final int duration;
   final String? albumTitle;
   final List<Artist> artists;
+  /// Loudness lagu dalam LUFS (null = belum diukur); dipakai untuk menyamakan volume antarlagu.
+  final double? loudness;
 
   Track({
     required this.id,
@@ -19,6 +21,7 @@ class Track {
     required this.duration,
     this.albumTitle,
     required this.artists,
+    this.loudness,
   });
 
   String _getVariant(String url, String variant) {
@@ -50,6 +53,7 @@ class Track {
       duration: json['duration'] ?? 0,
       albumTitle: json['album'] != null ? json['album']['title'] : null,
       artists: artists,
+      loudness: (json['loudness'] as num?)?.toDouble(),
     );
   }
 }
