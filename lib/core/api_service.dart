@@ -44,6 +44,7 @@ class ApiService {
       'cover_thumb': _extractRealUrl((d['cover_thumb'] ?? (images.isEmpty ? null : images.last['url']))?.toString()),
       'album': album is String ? {'title': album} : album,
       'duration': (d['duration'] as num?)?.round() ?? 0,
+      'loudness': d['loudness'],
     };
   }
 
@@ -92,7 +93,7 @@ class ApiService {
     offline = false;
     final p = await SharedPreferences.getInstance();
     // Sisa versi lama: cache 100 lagu mentah dan lirik (pindah ke SharedPreferencesAsync, lihat getLyrics).
-    for (final k in p.getKeys().where((k) => k == 'tracks_cache' || k == 'tracks_cache_v3' || k.startsWith('lyr_')).toList()) {
+    for (final k in p.getKeys().where((k) => k == 'tracks_cache' || k == 'tracks_cache_v3' || k == 'tracks_cache_v4' || k.startsWith('lyr_')).toList()) {
       p.remove(k);
     }
     final saved = p.getString(_cacheKey);
@@ -173,7 +174,7 @@ class ApiService {
     return demoTracks;
   }
 
-  static const _cacheKey = 'tracks_cache_v4'; // v4: urut scrape, paling awal dulu
+  static const _cacheKey = 'tracks_cache_v5'; // v5: ada loudness (v4 tanpa, jadi diunduh ulang sekali)
   static const _photosKey = 'artist_photos_v1';
 
   void _loadPhotos(SharedPreferences p) {
