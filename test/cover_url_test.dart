@@ -9,7 +9,8 @@ Track t(String? thumb) => Track(
 void main() {
   test('varian cover mengikuti ukuran tampil', () {
     final c = t('https://cdn/i_small.webp?v=1');
-    expect(Cover.url(c, 146), 'https://cdn/i_small.webp?v=1'); // baris lagu
+    expect(Cover.url(c, 64), 'https://cdn/i_small.webp?v=1'); // gambar kecil sampai 64 px
+    expect(Cover.url(c, 146), 'https://cdn/i_medium.webp?v=1'); // baris lagu: small 64 px kelihatan buram
     expect(Cover.url(c, 253), 'https://cdn/i_medium.webp?v=1'); // hasil teratas
     expect(Cover.url(c, 900), 'https://cdn/i_large.webp?v=1'); // player
     expect(Cover.url(t(null), 146), 'https://cdn/i_large.webp?v=1'); // tanpa thumb
