@@ -37,6 +37,10 @@ const _load = AudioLoadConfiguration(
 // Header diteruskan langsung ke ExoPlayer untuk playlist dan tiap segmen HLS (tanpa proxy lokal).
 AudioPlayer _newPlayer() => AudioPlayer(useProxyForRequestHeaders: false, audioLoadConfiguration: _load);
 
+/// Volume rata: lagu yang lebih keras dari -12 LUFS dikecilkan ke situ, jadi semua lagu terdengar sama keras.
+/// Tidak pernah dikeraskan (volume maksimal 1). Lagu yang belum diukur dianggap biasa (-8.5).
+double _level(Track t) => min(1.0, pow(10, (-12 - (t.loudness ?? -8.5)) / 20).toDouble());
+
 AudioSource _source(Track t) => AudioSource.uri(Uri.parse(t.audioUrl), headers: _cdnHeaders);
 
 /// Lagu yang sedang diputar + antrian, dibagi mini player, Home, player, lirik, antrian.
@@ -306,6 +310,8 @@ class NowPlaying extends ChangeNotifier {
       final at = _startAt ?? (_loaded != t.id && _lastPosId == t.id && _lastPos > Duration.zero ? _lastPos : null);
       if (!await _prepare(at) && at != null) await _p.seek(at);
       _startAt = null;
+      await _p.setVolume(_level(t));
+      debugPrint('Volume ${t.title}: ${_p.volume.toStringAsFixed(2)} (${t.loudness ?? '-'} LUFS)');
       _p.play(); // tidak di-await: future-nya baru selesai saat lagu berhenti
       _count(t);
       _preloadTimer?.cancel();
