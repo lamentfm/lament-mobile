@@ -96,6 +96,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final t = nowPlaying.track;
         if (t == null) return const SizedBox.shrink();
         final np = nowPlaying;
+        final playFg = s.brightness == Brightness.dark ? s.onSurface : s.surface; // ikon putih di kedua tema
         final bg = BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
@@ -263,7 +264,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           children: [
                             ctrlIc(LucideIcons.shuffle, np.toggleShuffle, on: np.shuffle),
                             ctrlIc(LucideIcons.skipBack, np.prev),
-                            big(context, playing: np.playing, onTap: np.toggle),
+                            big(context, playing: np.playing, fg: playFg, onTap: np.toggle),
                             ctrlIc(LucideIcons.skipForward, np.next),
                             ctrlIc(LucideIcons.repeat, np.toggleRepeat, on: np.repeat),
                           ],
@@ -291,7 +292,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             ctrlIc(LucideIcons.skipBack, np.prev),
-                            big(context, size: 40, playing: np.playing, onTap: np.toggle),
+                            big(context, size: 40, playing: np.playing, fg: playFg, onTap: np.toggle),
                             ctrlIc(LucideIcons.skipForward, np.next),
                           ],
                         ),
