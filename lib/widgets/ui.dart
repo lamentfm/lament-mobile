@@ -61,14 +61,14 @@ Widget chips(BuildContext c, List<String> items, int on, ValueChanged<int> onTap
     );
 
 /// .big: lingkaran aksen, ikon terisi.
-Widget big(BuildContext c, {double size = 50, bool playing = false, Color? bg, VoidCallback? onTap}) => GestureDetector(
+Widget big(BuildContext c, {double size = 50, bool playing = false, Color? bg, Color? fg, VoidCallback? onTap}) => GestureDetector(
       onTap: onTap,
       child: Container(
         width: size * c.u * AppTheme.iconScale,
         height: size * c.u * AppTheme.iconScale,
         decoration: BoxDecoration(color: bg ?? c.cs.primary, shape: BoxShape.circle),
         child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            size: size * .52 * c.u, color: c.cs.surface), // glyph Material berpadding: .52 lingkaran = segitiga ~ .33 seperti .big svg terisi
+            size: size * .52 * c.u, color: fg ?? c.cs.surface), // glyph Material berpadding: .52 lingkaran = segitiga ~ .33 seperti .big svg terisi
       ),
     );
 
