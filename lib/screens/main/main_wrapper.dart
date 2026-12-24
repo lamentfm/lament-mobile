@@ -6,6 +6,7 @@ import '../../core/api_service.dart';
 import '../../core/now_playing.dart';
 import '../../core/panel.dart';
 import '../../core/theme.dart';
+import '../../core/updater.dart';
 import '../../widgets/cover.dart';
 import '../../models/track.dart';
 import '../../widgets/mini_player.dart';
@@ -38,6 +39,7 @@ class _MainWrapperState extends State<MainWrapper> with SingleTickerProviderStat
     panel.c = _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
     _fetchTracks();
     nowPlaying.loadError.addListener(_loadFailed);
+    updater.start();
   }
 
   void _loadFailed() {
@@ -117,6 +119,7 @@ class _MainWrapperState extends State<MainWrapper> with SingleTickerProviderStat
                   onDidRemovePage: (_) {},
                 ),
               ),
+              _update(context),
               _offline(context),
               const MiniPlayer(),
               _pillNav(context),
@@ -201,29 +204,49 @@ class _MainWrapperState extends State<MainWrapper> with SingleTickerProviderStat
   /// (lirik yang belum tersimpan, cari lirik, lagu mirip) menunggu sampai tersambung lagi.
   Widget _offline(BuildContext context) => ValueListenableBuilder(
     valueListenable: ApiService().offlineNote,
-    builder: (_, off, _) {
-      if (!off) return const SizedBox.shrink();
-      final u = context.u;
-      final s = context.cs;
-      return Container(
-        margin: EdgeInsets.fromLTRB(7 * u, 0, 7 * u, 4 * u),
-        padding: EdgeInsets.symmetric(horizontal: 10 * u, vertical: 6 * u),
-        decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(10 * u)),
-        child: Row(children: [
-          ic(context, LucideIcons.wifiOff, color: s.secondary, size: 12),
-          SizedBox(width: 7 * u),
-          Expanded(
-            child: Text('Server Lament tidak terjangkau',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.body(9.5 * u, color: s.onSurface)),
-          ),
-          GestureDetector(
-            onTap: () => _fetchTracks(force: true),
-            child: Text('Coba lagi', style: AppTheme.body(9.5 * u, color: s.primary, weight: FontWeight.w600)),
-          ),
-        ]),
-      );
+    builder: (_, off, _) => off
+        ? _note(context, LucideIcons.wifiOff, 'Server Lament tidak terjangkau', 'Coba lagi', () => _fetchTracks(force: true))
+        : const SizedBox.shrink(),
+  );
+
+  /// Versi baru di GitHub Releases: tawarkan, tampilkan kemajuan unduhan, lalu pasang.
+  Widget _update(BuildContext context) => ListenableBuilder(
+    listenable: updater,
+    builder: (_, _) {
+      final (text, action) = switch (updater.step) {
+        UpdateStep.none => (null, null),
+        UpdateStep.available => ('Versi ${updater.version} tersedia', 'Update'),
+        UpdateStep.downloading => ('Mengunduh versi ${updater.version} · ${updater.percent}%', null),
+        UpdateStep.ready => ('Versi ${updater.version} siap dipasang', 'Pasang'),
+        UpdateStep.installing => ('Memasang, Lament tertutup sebentar', null),
+        UpdateStep.failed => ('Update gagal', 'Coba lagi'),
+      };
+      return text == null ? const SizedBox.shrink() : _note(context, LucideIcons.download, text, action, updater.update);
     },
   );
+
+  Widget _note(BuildContext context, IconData icon, String text, String? action, VoidCallback onTap) {
+    final u = context.u;
+    final s = context.cs;
+    return Container(
+      margin: EdgeInsets.fromLTRB(7 * u, 0, 7 * u, 4 * u),
+      padding: EdgeInsets.symmetric(horizontal: 10 * u, vertical: 6 * u),
+      decoration: BoxDecoration(color: s.surfaceContainerHigh, borderRadius: BorderRadius.circular(10 * u)),
+      child: Row(children: [
+        ic(context, icon, color: s.secondary, size: 12),
+        SizedBox(width: 7 * u),
+        Expanded(
+          child: Text(text,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.body(9.5 * u, color: s.onSurface)),
+        ),
+        if (action != null)
+          GestureDetector(
+            onTap: onTap,
+            child: Text(action, style: AppTheme.body(9.5 * u, color: s.primary, weight: FontWeight.w600)),
+          ),
+      ]),
+    );
+  }
 
   Widget _pillNav(BuildContext context) {
     final u = context.u;
