@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
+import '../core/updater.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/ui.dart';
 
@@ -97,7 +98,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               setState(() {});
               snack(context, 'Cache dihapus');
             }),
-            r('Versi', val('1.1.8'), () {}),
+            ListenableBuilder(
+              listenable: updater,
+              builder: (_, _) => r('Versi', val(updater.current), () async {
+                final found = await updater.check();
+                if (!context.mounted) return;
+                snack(context, switch (found) {
+                  true => 'Versi ${updater.version} tersedia',
+                  false => 'Sudah versi terbaru',
+                  null => 'Gagal mengecek versi terbaru',
+                });
+              }),
+            ),
           ]),
         ),
       ]),
