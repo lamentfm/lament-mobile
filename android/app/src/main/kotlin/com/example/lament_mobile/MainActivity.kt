@@ -43,6 +43,7 @@ class MainActivity : FlutterActivity() {
             startActivity(Intent.createChooser(send, null))
             result.success(null)
         }
+        Updater(this, flutterEngine.dartExecutor.binaryMessenger)
         // Kontrol musik di notifikasi, layar kunci, dan panel kontrol: MediaSession + MediaStyle bawaan Android.
         media = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lament/media")
         media.setMethodCallHandler { call, result ->
