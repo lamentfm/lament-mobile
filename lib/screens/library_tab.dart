@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../core/api_service.dart';
 import '../core/demo_data.dart';
 import '../core/now_playing.dart';
 import '../core/theme.dart';
@@ -32,6 +33,7 @@ class LibraryTab extends StatefulWidget {
 class _LibraryTabState extends State<LibraryTab> {
   final _sc = ScrollController();
   int _chip = 0, _sort = 0;
+  Future<List<Playlist>?>? _lists; // diminta saat chip Playlist dibuka
   bool _grid = false;
 
   @override
@@ -115,8 +117,11 @@ class _LibraryTabState extends State<LibraryTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         statusGap(context),
-        pad(context, chips(context, const ['Lagu', 'Album', 'Artis'], _chip, (i) => setState(() => _chip = i))),
-        Expanded(child: [_songs, _albums, _artists][_chip](context)),
+        pad(context, chips(context, const ['Lagu', 'Album', 'Artis', 'Playlist'], _chip, (i) => setState(() {
+          _chip = i;
+          if (i == 3) _lists = ApiService().getPlaylists();
+        }))),
+        Expanded(child: [_songs, _albums, _artists, _playlists][_chip](context)),
       ],
     );
   }
@@ -235,6 +240,22 @@ class _LibraryTabState extends State<LibraryTab> {
     }
     return _coverGrid(c, [for (final e in first.entries) (e.value, e.key, artistNames(e.value), () => openAlbum(c, e.key))]);
   }
+
+  Widget _playlists(BuildContext c) => FutureBuilder(
+        future: _lists,
+        builder: (_, snap) {
+          if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          final items = [
+            for (final p in snap.data ?? const <Playlist>[])
+              if (playlistTracks(p, widget.tracks).length case final n when n > 0) (p.head, p.head.title, '$n lagu', () => openPlaylist(c, p)),
+          ];
+          if (items.isNotEmpty) return _coverGrid(c, items);
+          return Center(
+            child: Text(snap.data == null ? 'Playlist gagal dimuat' : 'Belum ada playlist',
+                style: AppTheme.body(11 * c.u, color: c.cs.secondary)),
+          );
+        },
+      );
 
   Widget _artists(BuildContext c) {
     final first = <String, Track>{};
