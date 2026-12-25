@@ -18,16 +18,28 @@ void openAlbum(BuildContext c, String album) => _open(DetailScreen(
 void openArtist(BuildContext c, String artist) => _open(DetailScreen(
     name: artist, artist: true, tracks: nowPlaying.library.where((t) => t.artists.any((a) => a.name == artist)).toList()));
 
+/// Lagu playlist sesuai urutan di admin; lagu yang belum ada di HP dilewati.
+List<Track> playlistTracks(Playlist p, List<Track> library) {
+  final byId = {for (final t in library) t.id: t};
+  return [for (final id in p.ids) ?byId[id]];
+}
+
+void openPlaylist(BuildContext c, Playlist p) =>
+    _open(DetailScreen(name: p.head.title, playlist: p.head, tracks: playlistTracks(p, nowPlaying.library)));
+
 /// Album dan artis memakai warna cover lagu pertamanya (cover biru = halaman biru), seperti player.
 void _open(DetailScreen d) =>
-    pushInner(d.tracks.isEmpty ? d : TrackTheme(tint: true, of: d.tracks.first, child: d));
+    pushInner(d.tracks.isEmpty ? d : TrackTheme(tint: true, of: d.playlist ?? d.tracks.first, child: d));
 
 /// detail.html: "Header album yang menyusut" dan "Halaman artis".
 class DetailScreen extends StatefulWidget {
-  const DetailScreen({super.key, required this.name, required this.tracks, this.artist = false});
+  const DetailScreen({super.key, required this.name, required this.tracks, this.artist = false, this.playlist});
   final String name;
   final List<Track> tracks;
   final bool artist;
+
+  /// Sampul playlist; null = halaman album atau artis.
+  final Track? playlist;
 
   @override
   State<DetailScreen> createState() => _DetailScreenState();
@@ -144,7 +156,7 @@ class _DetailScreenState extends State<DetailScreen> {
                 child: Padding(
                   padding: EdgeInsets.only(top: 4 * u, bottom: 10 * u),
                   child: Cover(
-                    track: t.first,
+                    track: widget.playlist ?? t.first,
                     size: 194 * .62 * u,
                     shadow: [BoxShadow(color: Colors.black.withValues(alpha: .6), offset: Offset(0, 14 * u), blurRadius: 30 * u, spreadRadius: -12 * u)],
                   ),
@@ -156,7 +168,7 @@ class _DetailScreenState extends State<DetailScreen> {
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 ttl(context, widget.name, size: 16),
                 SizedBox(height: 2 * u),
-                Text('${artistNames(t.first)} · Album · ${t.length} lagu', style: AppTheme.body(10 * u, color: s.secondary)),
+                Text(widget.playlist != null ? 'Playlist · ${t.length} lagu' : '${artistNames(t.first)} · Album · ${t.length} lagu', style: AppTheme.body(10 * u, color: s.secondary)),
               ]),
             ),
             acts(null), // tanpa tombol suka: Lament tidak punya akun
