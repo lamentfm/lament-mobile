@@ -247,6 +247,44 @@ class ApiService {
     }
   }
 
+  List<Playlist>? _playlists;
+
+  /// Playlist dari admin. Hanya sampul, judul, dan id lagu; datanya sudah ada di HP. Diunduh sekali per app
+  /// dibuka dan disimpan, jadi tetap tampil saat offline. null = gagal dan belum pernah tersimpan.
+  Future<List<Playlist>?> getPlaylists() async {
+    if (_playlists != null) return _playlists;
+    const key = 'playlists_v1';
+    final p = await SharedPreferences.getInstance();
+    try {
+      Future<dynamic> get(String path) async {
+        final r = await http.get(Uri.parse('$_baseUrl$path'), headers: _headers).timeout(const Duration(seconds: 20));
+        if (r.statusCode != 200) throw 'HTTP ${r.statusCode}';
+        return json.decode(r.body);
+      }
+
+      // ponytail: satu permintaan per playlist; kirim id lagu di /playlists bila playlist-nya sudah puluhan.
+      final all = await Future.wait([for (final l in await get('/playlists') as List) get('/playlists/${l['id']}')]);
+      offline = false;
+      final body = json.encode([
+        for (final l in all)
+          {
+            ..._normalize(Map<String, dynamic>.from(l as Map)),
+            'ids': [for (final t in l['tracks'] as List) t['id']],
+          },
+      ]);
+      p.setString(key, body);
+      return _playlists = parsePlaylists(body);
+    } catch (e) {
+      print('Error fetching playlists: $e');
+      final saved = p.getString(key);
+      return saved == null ? null : parsePlaylists(saved);
+    }
+  }
+
+  static List<Playlist> parsePlaylists(String body) => [
+    for (final d in json.decode(body) as List) (head: Track.fromJson(d), ids: List<String>.from(d['ids'] as List)),
+  ];
+
   /// /search di API: judul, artis (ejaan mirip), dan isi lirik (FTS5). Hanya id lagu; datanya sudah ada di HP.
   Future<List<String>> searchIds(String q) async {
     try {
