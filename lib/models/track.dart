@@ -58,6 +58,9 @@ class Track {
   }
 }
 
+/// Playlist buatan admin. [head]: judul + sampul sebagai Track, supaya Cover dan warna halaman bisa dipakai ulang.
+typedef Playlist = ({Track head, List<String> ids});
+
 class Artist {
   final String id;
   final String name;
